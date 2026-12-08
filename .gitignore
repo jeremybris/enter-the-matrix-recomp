@@ -58,3 +58,6 @@ live.pid
 live_pad.txt
 tools/*.exe
 tools/*.obj
+
+# Release zips
+dist/
