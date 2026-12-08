@@ -1,0 +1,420 @@
+/**
+ * Enter the Matrix - hand-written replacements for recompiled functions.
+ *
+ * Every function defined here replaces the generated body of the same name.
+ * regen.ps1 passes this file to the recompiler (--exclude-manual) so the
+ * generated copy is skipped and this one links instead.
+ *
+ * Convention: a function is entered with its guest return address on top of
+ * the guest stack. Pop it (esp += 4, plus any stdcall argument bytes) before
+ * returning, exactly as the generated code does for `ret`.
+ */
+
+#define RECOMP_GENERATED_CODE
+#include "recomp/gen/recomp_funcs.h"
+
+#include <stdio.h>
+
+/* Win32 without <windows.h>: recomp_funcs.h and windows.h do not mix well. */
+__declspec(dllimport) void __stdcall Sleep(unsigned long ms);
+__declspec(dllimport) unsigned long long __stdcall GetTickCount64(void);
+
+void nv2a_pb_set_semaphore_target(uint32_t guest_va);   /* nv2a_backend.h */
+
+/* ── Direct3D (XDK 5344, D3D8LTCG) ────────────────────────────────────── */
+
+#define D3D_DEVICE_PTR   0x00315E78u   /* global: pointer to the D3D device */
+#define DEV_FENCE_NEWEST 0x2Cu         /* newest fence D3D has issued */
+#define DEV_SEMAPHORE    0x30u         /* pointer to the GPU's "done up to" word */
+
+/* D3D's fence wait (BlockOnTime): stdcall (fence, flags), ret 8.
+ *
+ * The original compares the fence with the word the GPU writes through
+ * BACK_END_WRITE_SEMAPHORE_RELEASE and spins until it catches up. The
+ * pushbuffer executor is the GPU here, so tell it where that word lives and
+ * wait on it, bounded so a lost release costs a hitch and not a hang.
+ *
+ * Like the original, kick off the pushbuffer first when the fence waited on is
+ * the newest one: its release has not been submitted yet. */
+void sub_002FDE30(void)
+{
+    static uint32_t s_sem_va;
+    uint32_t fence = MEM32(esp + 4);
+    uint32_t dev = MEM32(D3D_DEVICE_PTR);
+    uint32_t sem_va = MEM32(dev + DEV_SEMAPHORE);
+    uint32_t newest = MEM32(dev + DEV_FENCE_NEWEST);
+
+    if (sem_va != s_sem_va) {
+        s_sem_va = sem_va;
+        nv2a_pb_set_semaphore_target(sem_va);
+        fprintf(stderr, "[D3D] GPU semaphore at 0x%08X\n", sem_va);
+    }
+
+    if (newest - fence < newest - MEM32(sem_va)) {
+        unsigned long long deadline;
+
+        if (fence == newest) {
+            uint32_t saved_esi = esi;
+            esi = dev;
+            PUSH32(esp, 0);
+            PUSH32(esp, 0x002FDE64u);
+            sub_002FDC00();             /* KickOff; stdcall, pops its argument */
+            esi = saved_esi;
+        }
+
+        deadline = GetTickCount64() + 250;
+        for (;;) {
+            newest = MEM32(dev + DEV_FENCE_NEWEST);
+            if (newest - fence >= newest - MEM32(sem_va))
+                break;
+            if (GetTickCount64() > deadline) {
+                static int s_warned;
+                if (s_warned < 20) {
+                    s_warned++;
+                    fprintf(stderr, "[D3D] fence wait timed out: fence=%08X "
+                                    "newest=%08X gpu=%08X\n",
+                            fence, newest, MEM32(sem_va));
+                }
+                break;
+            }
+            Sleep(0);
+        }
+    }
+
+    esp += 12; /* return address + 2 arguments */
+}
+
+/* ── XAPI ──────────────────────────────────────────────────────────────── */
+
+/* XAPI startup: verify the retail disc is in the DVD drive.
+ *
+ * Sends MODE SENSE page 0x3E and READ DVD STRUCTURE (0xAD) to \Device\CdRom0
+ * and validates the security sector; on failure the caller reboots to the
+ * dashboard through HalReturnToFirmware. There is no drive here -- the game
+ * runs from files extracted from the user's own disc -- so report success.
+ * cdecl, no arguments, returns NTSTATUS in eax. */
+void sub_002837B4(void)
+{
+    eax = 0; /* STATUS_SUCCESS */
+    esp += 4;
+}
+
+/* ?? Recomp settings (host menu, src/video/recomp_menu.h) ??????????????????? */
+
+/* recomp_menu.h, restated: it cannot be included here either. */
+typedef struct { int scale, widescreen, fullscreen, hdr, paper_nits, peak_nits, skip_intro, fps_cap; } RecompSettings;
+const RecompSettings *recomp_settings(void);
+void recomp_menu_open(void);
+int  recomp_menu_active(void);
+__declspec(dllimport) void *__stdcall CreateThread(void *, size_t, unsigned long (__stdcall *)(void *),
+                                                   void *, unsigned long, unsigned long *);
+
+#define FE_PTR          0x0037C820u    /* global: the front-end object */
+#define FE_SCREEN       0x20u          /* 8: Options */
+#define FE_STATE        0x24u          /* 1: the Options list is live */
+#define FE_OPTIONS_PICK 0xC90u         /* row last accepted on Options */
+#define SET_WIDESCREEN  0x00376FDCu    /* settings: widescreen (HUD layout) */
+#define OPTIONS_SELECT_RET 0x00157B9Fu /* Options builder, after its Select */
+
+/* The Options screen has four rows (Controller, Audio, Video, Credits) and
+ * accepts any row: one past the fourth does nothing but record itself in
+ * FE_OPTIONS_PICK. A fifth row is added below, and this thread turns that
+ * record into the host's menu. 5 instead of 4 marks it handled; the list
+ * clamps it back to the fifth row, so the cursor stays there.
+ *
+ * It also keeps the game's own widescreen word on the host's setting: a
+ * loaded save writes it back. */
+static unsigned long __stdcall recomp_watch(void *unused)
+{
+    (void)unused;
+    for (;;) {
+        uint32_t fe = MEM32(FE_PTR);
+        uint32_t wide = recomp_settings()->widescreen ? 1u : 0u;
+
+        if (fe && MEM32(fe + FE_SCREEN) == 8 && MEM32(fe + FE_STATE) == 1
+            && MEM32(fe + FE_OPTIONS_PICK) == 4) {
+            MEM32(fe + FE_OPTIONS_PICK) = 5;
+            recomp_menu_open();
+        }
+        if (MEM32(SET_WIDESCREEN) != wide)
+            MEM32(SET_WIDESCREEN) = wide;
+        Sleep(10);
+    }
+}
+
+static void recomp_watch_start(void)
+{
+    static int started;
+    if (!started) {
+        started = 1;
+        CreateThread(0, 0, recomp_watch, 0, 0, 0);
+    }
+}
+
+/* -- Frame-rate cap (Recomp menu) ------------------------------------------ */
+
+uint64_t xbox_HostNowNs(void);          /* platform/host_time.h */
+void xbox_HostSleepNs(uint64_t ns);
+const RecompSettings *recomp_settings(void);
+
+#define FR_INTERVAL 0x0033D734u   /* vertical blanks the limiter waits per frame */
+#define FR_NOMINAL  0x00376430u   /* float: the rate the game steps some clocks by */
+#define FR_VBLANKS  0x0038730Cu   /* vertical blanks counted so far */
+#define FR_LAST     0x003874C0u   /* that count at the last frame */
+
+/* Direct3D's wait for a vertical blank. Its one caller is the game's frame
+ * limiter (sub_001FACB0), which repeats it until FR_INTERVAL blanks have
+ * passed since the last frame -- one in play, so 60 frames a second -- and
+ * then takes the frame's rate as FR_NOMINAL when exactly that many passed,
+ * half of it for twice as many, and from its own stopwatch for anything else.
+ *
+ * At the menu's Original this is the original. At a cap the frame is paced
+ * on the host's clock instead, and the limiter is shown a blank count that
+ * sends it to the stopwatch; FR_NOMINAL follows the rate actually reached,
+ * so what the game steps by it keeps real time. cdecl, no arguments. */
+void sub_002F8D30(void)
+{
+    static uint64_t next_ns, prev_ns;
+    static uint32_t wrote, saved;
+    static double rate;
+    int cap = recomp_settings()->fps_cap;
+    uint64_t now;
+    uint32_t interval;
+
+    if (cap == 0) {
+        uint32_t dev = MEM32(D3D_DEVICE_PTR);
+
+        if (wrote) {                    /* coming back from another cap */
+            if (MEM32(FR_NOMINAL) == wrote)
+                MEM32(FR_NOMINAL) = saved;
+            wrote = 0;
+        }
+        next_ns = prev_ns = 0;
+        /* KeWaitForSingleObject(&dev->vblank_event, 6, 1, FALSE, NULL), the
+         * event's state cleared first. */
+        { uint32_t _icall_esp = g_esp;
+        PUSH32(esp, 0);
+        PUSH32(esp, 0);
+        PUSH32(esp, 1);
+        MEM32(dev + 0x1990) = 0;
+        PUSH32(esp, 6);
+        PUSH32(esp, dev + 0x198C);
+        { uint32_t _icall_target = MEM32(0x31F4EC); PUSH32(esp, 0x002F8D53u); RECOMP_ICALL_SAFE_AT(_icall_target, _icall_esp, 0x002F8D4Du); }
+        }
+        esp += 4;
+        return;
+    }
+
+    now = xbox_HostNowNs();
+    if (cap > 0) {
+        uint64_t period = 1000000000ull / (uint64_t)cap;
+
+        if (!next_ns || now > next_ns + 4 * period)
+            next_ns = now;              /* first frame, or too far behind to catch up */
+        while (now < next_ns) {
+            uint64_t left = next_ns - now;
+            if (left > 2000000ull)
+                xbox_HostSleepNs(left - 1500000ull);
+            else
+                Sleep(0);
+            now = xbox_HostNowNs();
+        }
+        next_ns += period;
+    }
+
+    /* The rate reached, smoothed over a few frames; the cap itself once it
+     * is being held. */
+    if (prev_ns && now > prev_ns) {
+        double inst = 1e9 / (double)(now - prev_ns);
+        if (inst < 10.0) inst = 10.0;
+        if (inst > 1000.0) inst = 1000.0;
+        rate = rate > 0.0 ? rate * 0.9 + inst * 0.1 : inst;
+        if (cap > 0 && rate > (double)cap * 0.97)
+            rate = (double)cap;
+    }
+    prev_ns = now;
+    if (rate > 0.0) {
+        if (!wrote || MEM32(FR_NOMINAL) != wrote)
+            saved = MEM32(FR_NOMINAL);  /* the game's own, to put back */
+        MEMF(FR_NOMINAL) = (float)rate;
+        wrote = MEM32(FR_NOMINAL);
+    }
+
+    interval = MEM32(FR_INTERVAL);
+    if (!interval)
+        interval = 1;
+    MEM32(FR_LAST) = MEM32(FR_VBLANKS) - 3 * interval;
+    esp += 4;
+}
+
+/* List::Select(index): thiscall, ret 4. The generated body, with one thing
+ * in front: when the caller is the Options builder, which has just added its
+ * four rows, add "Recomp" (List::AddElement, sub_00148ED0: thiscall
+ * (const {cfg, text} *init, int parent), ret 8; it copies the text). */
+void sub_00148A00(void)
+{
+    int _flags = 0;
+    uint32_t _fa = 0, _fb = 0;
+    int32_t _fas = 0, _fbs = 0;
+    (void)_fa; (void)_fb; (void)_fas; (void)_fbs; (void)_flags;
+
+    if (MEM32(esp) == OPTIONS_SELECT_RET) {
+        static const char label[] = "Recomp";
+        uint32_t list = ecx, sp = esp, text, init, i;
+
+        recomp_watch_start();
+        esp -= 32;
+        text = esp;
+        for (i = 0; i < sizeof label; i++) {
+            MEM8(text + i * 2) = (uint8_t)label[i];
+            MEM8(text + i * 2 + 1) = 0;
+        }
+        esp -= 8;
+        init = esp;
+        MEM32(init) = 0;
+        MEM32(init + 4) = text;
+        PUSH32(esp, 0xFFFFFFFFu);
+        PUSH32(esp, init);
+        PUSH32(esp, OPTIONS_SELECT_RET);
+        ecx = list;
+        sub_00148ED0();
+        esp = sp;
+        ecx = list;
+    }
+
+    PUSH32(esp, esi);
+    esi = MEM32(esp + 8);
+    PUSH32(esp, edi);
+    edi = MEM32(ecx + 0x88);
+    if ((int32_t)esi < (int32_t)edi)
+        MEM32(ecx + 4) = esi;
+    else {
+        eax = edi + -1;
+        MEM32(ecx + 4) = eax;
+    }
+    if (!(MEM8(ecx + 0x78) & 1)) goto done;
+    eax = MEM32(ecx + 0x70);
+    if (eax != 0) goto done;
+    eax = MEM32(ecx + 0x6C);
+    if (eax == 0) goto done;
+    edx = MEM32(ecx + 0x4C);
+    PUSH32(esp, ebx);
+    ebx = MEM32(ecx + 0x54);
+    ebx = ebx + edx;
+    edx = ((int32_t)eax < 0) ? 0xFFFFFFFF : 0;
+    { int64_t _dividend = ((int64_t)(int32_t)edx << 32) | eax; int32_t _d = (int32_t)(ebx);
+      if (_d == 0) _d = 1;
+      eax = (uint32_t)((int32_t)(_dividend / _d));
+      edx = (uint32_t)((int32_t)(_dividend % _d)); }
+    POP32(esp, ebx);
+    if ((int32_t)edi <= (int32_t)eax) goto done;
+    edx = MEM32(ecx + 0xAC);
+    if ((int32_t)esi < (int32_t)edx) goto store;
+    edx = edx + eax;
+    if ((int32_t)esi < (int32_t)edx) goto done;
+    esi = esi - eax;
+    esi++;
+store:
+    MEM32(ecx + 0xAC) = esi;
+done:
+    eax = MEM32(ecx + 4);
+    POP32(esp, edi);
+    POP32(esp, esi);
+    esp += 8;
+}
+
+/* IsWidescreen: the dashboard's setting on the console, the Recomp menu's
+ * here. cdecl, no arguments. */
+void sub_00210C60(void)
+{
+    recomp_watch_start();
+    eax = recomp_settings()->widescreen ? 1u : 0u;
+    esp += 4;
+}
+
+/* ?? Intro videos ??????????????????????????????????????????????????????????? */
+
+/* The front end's first screen: the publisher and developer logo movies
+ * (Shiny, Atari, WB), one after another, then a fade to the title screen.
+ * thiscall (ecx = front end), no arguments.
+ *
+ * The original advances -- closes the movie on screen and moves to the next
+ * step, sub_00153380 -- when the movie ends or when the player presses a
+ * button. With Skip Intro Videos on (Recomp menu, the default) this advances
+ * on every call instead, so the whole screen is over in a handful of frames:
+ * the movies are opened and closed, never shown. */
+void sub_001550D0(void)
+{
+    uint32_t fe = ecx;
+
+    if (!(MEM8(0x00384F44u) & 1)) {            /* the screen's timer, once */
+        MEM32(0x00384F44u) |= 1;
+        PUSH32(esp, 0x00155104u);
+        sub_00221F80();
+        MEM32(0x00384F34u) = eax;
+        MEM32(0x00384F38u) = edx;
+        MEM32(0x00384F3Cu) = 0;
+        MEM32(0x00384F40u) = 0;
+        MEM8(0x00384F30u) = 0;
+    }
+    if (MEM32(fe + 0x24) == 0) {               /* first call: start at step 1 */
+        MEM32(fe + 0x642C) = 1;
+        MEM32(fe + 0x24) = 1;
+    } else if (recomp_settings()->skip_intro) {
+        ecx = fe;
+        PUSH32(esp, 0x00155155u);
+        sub_00153380();
+    } else {
+        /* Skip Intro Videos off, the original: a button press advances; on
+         * the last step the fade counter at +0x9A0 runs up to 100, then,
+         * once the screen's timer passes its mark, down to -100, and then
+         * advances by itself. */
+        int step5 = MEM32(fe + 0x24) == 5;
+        int32_t fade;
+
+        ecx = MEM32(fe + 0x994);
+        PUSH32(esp, 4);
+        PUSH32(esp, 0x00155146u);
+        sub_00112850();
+        if (eax & 0xFF) {
+            ecx = fe;
+            PUSH32(esp, 0x00155155u);
+            sub_00153380();
+        }
+        if (step5) {
+            fade = (int32_t)MEM32(fe + 0x9A0);
+            if (fade == 0) {
+                MEM32(fe + 0x9A0) = 0xFFFFFFFFu;
+            } else if (fade > 0) {
+                fade += 2;
+                MEM32(fe + 0x9A0) = (uint32_t)fade;
+                if (fade >= 100) {
+                    MEM32(fe + 0x9A0) = 0;
+                    ecx = 0x00384F28u;
+                    PUSH32(esp, 0x001551A4u);
+                    sub_00112290();
+                }
+            } else {
+                union { uint32_t u; float f; } mark;
+                double t;
+
+                mark.u = MEM32(0x00336B04u);
+                ecx = 0x00384F28u;
+                PUSH32(esp, 0x001551BFu);
+                sub_0014A100();
+                t = g_fp_stack[g_fp_top & 7];
+                g_fp_top = (g_fp_top + 1) & 7;
+                if (t > (double)mark.f) {
+                    fade = (int32_t)MEM32(fe + 0x9A0) - 2;
+                    MEM32(fe + 0x9A0) = (uint32_t)fade;
+                    if (fade <= -100) {
+                        ecx = fe;
+                        PUSH32(esp, 0x001551E9u);
+                        sub_00153380();
+                    }
+                }
+            }
+        }
+    }
+    esp += 4;
+}

@@ -1,0 +1,7 @@
+﻿0x00012424  ref .text@0x0007FE7B  inside sub_00012300       8d560c528d460850
+0x00120161  ref .data@0x00358168  inside sub_0011E360       68c40000006a01e8
+0x00133000  ref .data@0x0033D4C7  inside sub_00132FA0       8a88cc5037008888
+0x0014CD04  ref .data@0x0033E892  inside sub_0014C950       50a1549a330033c9
+0x001C1424  ref .text@0x000FC372  inside sub_001C12D0       0f84090100008b88
+0x00262A00  ref .rdata@0x00325D8F  inside sub_002628A0       b80000008bd70bd5
+-- 6 candidates (0 in gaps)
