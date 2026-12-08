@@ -5,6 +5,8 @@ statically recompiling the game's executable to C with
 [xboxrecomp](https://github.com/sp00nznet/xboxrecomp) and running it on that
 toolkit's runtime (kernel, NV2A graphics, audio, USB input).
 
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 **No game content is in this repository.** There is no game executable, no
 game data, and none of the C code generated from the game. You need your own
 copy of the game (USA, Rev 1) and generate the code from it yourself.
@@ -15,6 +17,8 @@ copy of the game (USA, Rev 1) and generate the code from it yourself.
 |---|---|
 | `src/main.c` | Entry point: loads the XBE, sets the runtime options this game needs |
 | `src/etm_overrides.c` | Hand-written replacements for a few recompiled functions (D3D fence wait, disc check, Recomp menu row, intro videos, frame-rate cap) |
+| `src/launcher_support.c` | `--game`, `--data`, `--prepare`: finds or unpacks the player's copy and keeps saves, settings and logs in the data folder |
+| `recomplauncher.json`, `package.ps1` | RecompLauncher manifest and the script that packs a release zip |
 | `src/recomp_manual.c` | Functions the recompiler does not find on its own |
 | `patches/xboxrecomp-etm.patch` | Changes to xboxrecomp v0.19.0 that this port needs |
 | `seeds.json`, `missed_funcs.txt` | Extra function starts for the recompiler |
@@ -60,6 +64,34 @@ so use a short root (for example a `subst` drive).
 Run `build\etm.exe` with the game files in a `game` folder beside the working
 directory (`run.ps1` makes that link for you). Settings are kept in
 `recomp.ini` next to the executable.
+
+Or point it at your copy:
+
+```powershell
+# a folder extracted from the disc (it holds Default.xbe)
+etm.exe --game "D:\dumps\Enter the Matrix"
+
+# an Xbox disc image: unpack it once, then play
+etm.exe --prepare --game "D:\dumps\Enter the Matrix.iso" --data "D:\etm-data"
+etm.exe --data "D:\etm-data"
+```
+
+| Option | What it does |
+|---|---|
+| `--game <path>` | Your copy: an extracted folder, or with `--prepare` a disc image (`.iso`) |
+| `--data <folder>` | One folder for everything the game writes: the unpacked game, saves, settings and logs |
+| `--prepare` | Only check the copy and unpack a disc image into the data folder, printing progress, then exit. No window |
+
+With `--data`, saves are in `<data>\saves`, settings in `<data>\recomp.ini`
+and the log in `<data>\logs\etm.log`. Without it, everything stays where it
+always was.
+
+## RecompLauncher
+
+`recomplauncher.json` tells [RecompLauncher](https://recomplauncher.com) how
+to set the game up from the player's own copy, where its saves and logs are,
+and which settings it has. `package.ps1 -Version v1.2.3` packs a release zip
+with that file at the top.
 
 ## Status
 
