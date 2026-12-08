@@ -40,6 +40,7 @@
 
 /* xboxrecomp runtime headers */
 #include <xbox/xboxrecomp.h>
+#include "launcher_support.h"
 
 /*
  * If xboxrecomp.h is not an umbrella header in your setup, include
@@ -293,6 +294,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 {
     void *xbe_data = NULL;
     size_t xbe_size = 0;
+    /* From a launcher's --game / --data (launcher_support.c); empty when the
+     * program is started the old way. */
+    static char game_dir[MAX_PATH * 3], save_dir[MAX_PATH * 3], xbe_path[MAX_PATH * 3 + 16];
 
     (void)hInstance;
     (void)hPrevInstance;
@@ -326,6 +330,16 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
 
+    {
+        int rc = etm_launcher_setup(game_dir, sizeof game_dir, save_dir, sizeof save_dir);
+        if (rc >= 0)
+            return rc;                  /* --prepare ran, or there is no copy */
+    }
+    if (game_dir[0])
+        snprintf(xbe_path, sizeof xbe_path, "%s\\Default.xbe", game_dir);
+    else
+        strcpy(xbe_path, YOUR_GAME_XBE_PATH);
+
     /* Make a plain double-click work. The game data is looked up relative to
      * the current directory, which for a double-click is the folder holding
      * the .exe (build\), not the project folder that has game\. Walk up from
@@ -333,7 +347,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     {
         char dir[MAX_PATH], probe[MAX_PATH + 32];
         int up;
-        if (GetFileAttributesA(YOUR_GAME_XBE_PATH) == INVALID_FILE_ATTRIBUTES
+        if (!game_dir[0]
+            && GetFileAttributesA(YOUR_GAME_XBE_PATH) == INVALID_FILE_ATTRIBUTES
             && GetModuleFileNameA(NULL, dir, sizeof dir)) {
             for (up = 0; up < 4; up++) {
                 char *slash = strrchr(dir, '\\');
@@ -392,7 +407,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     AddVectoredExceptionHandler(1, veh_handler);
 
     /* Step 1: Load XBE */
-    if (!load_xbe(YOUR_GAME_XBE_PATH, &xbe_data, &xbe_size)) {
+    if (!load_xbe(xbe_path, &xbe_data, &xbe_size)) {
+        if (game_dir[0])
+            return 2;
         MessageBoxA(NULL, "Could not find game\\Default.xbe next to etm.exe "
                     "or in the folders above it.\n\n"
                     "The 'game' folder must hold the files EXTRACTED from the "
@@ -447,7 +464,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     /* Step 4: Set game directory for file I/O path translation */
     {
         extern void xbox_path_init(const char *game_dir, const char *save_dir);
-        xbox_path_init(YOUR_GAME_DIR, NULL);
+        xbox_path_init(game_dir[0] ? game_dir : YOUR_GAME_DIR, save_dir[0] ? save_dir : NULL);
     }
 
     /* Step 5: Initialize kernel bridge (thunk table in Xbox memory) */
@@ -520,7 +537,8 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
 static BOOL load_xbe(const char *path, void **out_data, size_t *out_size)
 {
-    FILE *f = fopen(path, "rb");
+    WCHAR wide[MAX_PATH];              /* the path is UTF-8 */
+    FILE *f = MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, MAX_PATH) ? _wfopen(wide, L"rb") : NULL;
     if (!f) {
         fprintf(stderr, "Cannot open XBE: %s\n", path);
         return FALSE;

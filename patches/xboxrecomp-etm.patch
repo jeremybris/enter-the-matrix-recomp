@@ -62,7 +62,7 @@ index e54497f..fe41880 100644
 @@ -1367,7 +1392,7 @@ static void *mcpx_apu_frame_thread(void *arg)
  
          if (kind == APU_FRAME_RENDER) {
-             /* Full pipeline: VP voices ? DSP ? monitor ? waveOut */
+             /* Full pipeline: VP voices → DSP → monitor → waveOut */
 -            se_frame(d);
 +            { int64_t _t0 = qemu_clock_get_us(QEMU_CLOCK_REALTIME); se_frame(d); apu_seg_note("se_frame", _t0); }
          } else if (fe_trapped) {
@@ -3896,10 +3896,10 @@ index cee70c0..d6a73fc 100644
               * next flip lands mid-blit. */
 diff --git a/src/video/recomp_menu.c b/src/video/recomp_menu.c
 new file mode 100644
-index 0000000..dc304dc
+index 0000000..bb45aee
 --- /dev/null
 +++ b/src/video/recomp_menu.c
-@@ -0,0 +1,504 @@
+@@ -0,0 +1,513 @@
 +/*
 + * recomp_menu.c - host settings and their menu. See recomp_menu.h.
 + */
@@ -3943,16 +3943,24 @@ index 0000000..dc304dc
 +    nv2a_gpu_set_hdr(s_set.hdr, (float)s_set.paper_nits, (float)s_set.peak_nits);
 +}
 +
-+static void ini_path(char *out, size_t cap)
++/* recomp.ini: beside the executable, or in the folder RECOMP_INI_DIR names
++ * (a host that keeps everything a title writes in one place sets it). */
++static void ini_path(WCHAR *out, size_t cap)
 +{
-+    char *sl;
-+    DWORD n = GetModuleFileNameA(NULL, out, (DWORD)cap - 16);
-+    if (!n || n >= cap - 16) {
-+        strcpy(out, "recomp.ini");
++    WCHAR *sl;
++    DWORD n = GetEnvironmentVariableW(L"RECOMP_INI_DIR", out, (DWORD)cap - 16);
++
++    if (n && n < cap - 16) {
++        wcscat(out, L"\\recomp.ini");
 +        return;
 +    }
-+    sl = strrchr(out, '\\');
-+    strcpy(sl ? sl + 1 : out, "recomp.ini");
++    n = GetModuleFileNameW(NULL, out, (DWORD)cap - 16);
++    if (!n || n >= cap - 16) {
++        wcscpy(out, L"recomp.ini");
++        return;
++    }
++    sl = wcsrchr(out, L'\\');
++    wcscpy(sl ? sl + 1 : out, L"recomp.ini");
 +}
 +
 +static int scale_ok(int v)
@@ -3966,13 +3974,14 @@ index 0000000..dc304dc
 +
 +static void settings_load(void)
 +{
-+    char path[MAX_PATH + 16], line[128];
++    WCHAR path[MAX_PATH + 16];
++    char line[128];
 +    FILE *f;
 +
 +    if (InterlockedExchange(&s_loaded, 1))
 +        return;
-+    ini_path(path, sizeof path);
-+    f = fopen(path, "r");
++    ini_path(path, MAX_PATH + 16);
++    f = _wfopen(path, L"r");
 +    if (f) {
 +        while (fgets(line, sizeof line, f)) {
 +            int v;
@@ -4001,11 +4010,11 @@ index 0000000..dc304dc
 +
 +static void settings_save(void)
 +{
-+    char path[MAX_PATH + 16];
++    WCHAR path[MAX_PATH + 16];
 +    FILE *f;
 +
-+    ini_path(path, sizeof path);
-+    f = fopen(path, "w");
++    ini_path(path, MAX_PATH + 16);
++    f = _wfopen(path, L"w");
 +    if (!f)
 +        return;
 +    fprintf(f, "; Recomp settings (also editable in the game: Options > Recomp, or F1)\n"
