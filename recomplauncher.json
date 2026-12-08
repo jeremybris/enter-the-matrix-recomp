@@ -1,0 +1,125 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Enter the Matrix",
+  "repo": "jeremybris/enter-the-matrix-recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your copy of Enter the Matrix for Xbox (USA, Rev 1): its disc image (.iso), or the folder extracted from it, with Default.xbe.",
+      "help": "A disc image is unpacked once into the game's own folder, so it needs about 5 GB free.",
+      "formats": [{ "type": "file", "extensions": ["iso"] }, { "type": "folder" }],
+      "check": { "file": "Default.xbe", "xdvdfs": "default.xbe" }
+    }
+  ],
+  "start": {
+    "program": ["etm.exe"],
+    "args": ["--game={input:game}"]
+  },
+  "prepare": {
+    "program": ["etm.exe"],
+    "args": ["--prepare", "--game={input:game}"],
+    "label": "Checking your copy and unpacking the disc image",
+    "done": ["{data}/prepared.txt"],
+    "keeps_copy": true
+  },
+  "saves": ["{data}/saves/UDATA", "{data}/saves/TDATA"],
+  "folders": {
+    "game": [{ "path": "{data}/game" }],
+    "saves": [{ "path": "{data}/saves" }],
+    "logs": [{ "path": "{data}/logs" }]
+  },
+  "actions": [
+    { "id": "saves", "label": "Open Saves Folder", "open": "saves" },
+    { "id": "logs", "label": "Open Logs Folder", "open": "logs" }
+  ],
+  "exit_codes": {
+    "2": "It couldn't find your copy of the game. Set it up again on the game's page."
+  },
+  "system": {
+    "windows": { "version": "10", "graphics": { "d3d11": "11_0" } }
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{data}/recomp.ini" }]
+    }
+  ],
+  "settings": [
+    {
+      "id": "resolution", "label": "Resolution", "group": "Video",
+      "help": "What the game draws at. 480p is the console's own; higher is sharper and needs a faster graphics card.",
+      "choices": [
+        { "label": "480p (original)", "set": { "resolution_scale": "1" } },
+        { "label": "960p", "set": { "resolution_scale": "2" } },
+        { "label": "1440p", "set": { "resolution_scale": "3" } },
+        { "label": "1920p", "set": { "resolution_scale": "4" } },
+        { "label": "2880p", "set": { "resolution_scale": "6" } }
+      ],
+      "defaults": { "resolution_scale": "2" }
+    },
+    {
+      "id": "aspect", "label": "Aspect Ratio", "group": "Video",
+      "help": "16:9 shows more of the scene to the sides. 4:3 is the console's default.",
+      "choices": [
+        { "label": "4:3", "set": { "widescreen": "0" } },
+        { "label": "16:9", "set": { "widescreen": "1" } }
+      ],
+      "defaults": { "widescreen": "0" }
+    },
+    {
+      "id": "fullscreen", "label": "Fullscreen", "group": "Video",
+      "help": "Fills the screen without a window border. F11 or Alt+Enter switches while playing.",
+      "choices": [
+        { "label": "Off", "set": { "fullscreen": "0" } },
+        { "label": "On", "set": { "fullscreen": "1" } }
+      ],
+      "defaults": { "fullscreen": "0" }
+    },
+    {
+      "id": "fps", "label": "Frame Rate Cap", "group": "Video",
+      "help": "Original is the game's own limiter: 60 in play, 30 in menus. Above 60 the game was never built for, so some things may run at the wrong speed.",
+      "choices": [
+        { "label": "Original", "set": { "fps_cap": "0" } },
+        { "label": "30 fps", "set": { "fps_cap": "30" } },
+        { "label": "60 fps", "set": { "fps_cap": "60" } },
+        { "label": "120 fps", "set": { "fps_cap": "120" } },
+        { "label": "Unlimited", "set": { "fps_cap": "-1" } }
+      ],
+      "defaults": { "fps_cap": "0" }
+    },
+    {
+      "id": "hdr", "label": "HDR", "group": "HDR",
+      "help": "Needs an HDR display with HDR turned on in Windows.",
+      "choices": [
+        { "label": "Off", "set": { "hdr": "0" } },
+        { "label": "On", "set": { "hdr": "1" } }
+      ],
+      "defaults": { "hdr": "0" }
+    },
+    {
+      "id": "paper_white", "label": "Paper White", "group": "HDR",
+      "help": "How bright the game's white is, in nits.",
+      "slider": { "key": "hdr_paper_white_nits", "min": 80, "max": 500, "step": 10, "format": "%.0f" },
+      "defaults": { "hdr_paper_white_nits": "200", "hdr": "0" },
+      "when": { "hdr": "1" }
+    },
+    {
+      "id": "peak", "label": "Peak Brightness", "group": "HDR",
+      "help": "How bright highlights get, in nits. Set it to what your display can reach.",
+      "slider": { "key": "hdr_peak_nits", "min": 400, "max": 4000, "step": 50, "format": "%.0f" },
+      "defaults": { "hdr_peak_nits": "1000", "hdr": "0" },
+      "when": { "hdr": "1" }
+    },
+    {
+      "id": "skip_intro", "label": "Skip Intro Videos", "group": "Game",
+      "help": "Goes straight to the title screen when the game starts.",
+      "choices": [
+        { "label": "On", "set": { "skip_intro_videos": "1" } },
+        { "label": "Off", "set": { "skip_intro_videos": "0" } }
+      ],
+      "defaults": { "skip_intro_videos": "1" }
+    }
+  ]
+}
