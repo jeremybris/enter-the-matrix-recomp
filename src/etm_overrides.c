@@ -163,6 +163,32 @@ const RecompSettings *recomp_settings(void);
 #define FR_VBLANKS  0x0038730Cu   /* vertical blanks counted so far */
 #define FR_LAST     0x003874C0u   /* that count at the last frame */
 
+/* -- Quit from the pause menu ------------------------------------------------ */
+
+void recomp_exit_hook_run(const char *reason);  /* recomp_exit_hook.h */
+__declspec(dllimport) __declspec(noreturn) void __stdcall ExitProcess(unsigned int code);
+
+#define GAME_MODE     0x00376550u   /* 2 in a level, 1 in the front end */
+#define GAME_FLAGS    0x0037649Cu
+#define GF_PAUSED     1u            /* the pause menu is up */
+#define GF_LEAVE      2u            /* the level is being left */
+
+/* Pause > Quit > "Are you sure?" > Yes sets GF_LEAVE with the pause menu
+ * still up, and the game then unloads the level and builds the front end.
+ * On a console that is as far out as a game can go; here the player expects
+ * the program to close, so it does, the way closing the window does. Leaving
+ * a level any other way (finishing it, say) happens with the menu down.
+ * Called once a frame, from the frame limiter's wait below. */
+static void quit_check(void)
+{
+    if (MEM32(GAME_MODE) == 2 && (MEM32(GAME_FLAGS) & (GF_PAUSED | GF_LEAVE)) == (GF_PAUSED | GF_LEAVE)) {
+        fprintf(stderr, "[etm] Quit chosen in the pause menu: closing\n");
+        fflush(stderr);
+        recomp_exit_hook_run("quit");
+        ExitProcess(0);
+    }
+}
+
 /* RECOMP_SPEED_PROBE=1: once a second, how many frames were waited for and
  * how many steps the world took (its step count is at [0x3746E0] + 0x1658).
  * The steps should be 60 at any frame rate. speedtest.ps1 reads this. */
@@ -216,6 +242,7 @@ void sub_002F8D30(void)
     uint64_t now;
     uint32_t interval;
 
+    quit_check();
     if (cap == 0) {
         uint32_t dev = MEM32(D3D_DEVICE_PTR);
 
