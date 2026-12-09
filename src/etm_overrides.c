@@ -14,6 +14,7 @@
 #include "recomp/gen/recomp_funcs.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 
 /* Win32 without <windows.h>: recomp_funcs.h and windows.h do not mix well. */
 __declspec(dllimport) void __stdcall Sleep(unsigned long ms);
@@ -162,21 +163,55 @@ const RecompSettings *recomp_settings(void);
 #define FR_VBLANKS  0x0038730Cu   /* vertical blanks counted so far */
 #define FR_LAST     0x003874C0u   /* that count at the last frame */
 
+/* RECOMP_SPEED_PROBE=1: once a second, how many frames were waited for and
+ * how many steps the world took (its step count is at [0x3746E0] + 0x1658).
+ * The steps should be 60 at any frame rate. speedtest.ps1 reads this. */
+static void speed_probe(uint64_t now)
+{
+    static int on = -1, frames;
+    static uint64_t t0;
+    static uint32_t step0;
+
+    if (on < 0) {
+        const char *e = getenv("RECOMP_SPEED_PROBE");
+        on = e && *e == '1';
+    }
+    if (!on)
+        return;
+    frames++;
+    if (!t0)
+        t0 = now;
+    if (now - t0 >= 1000000000ull) {
+        uint32_t g = MEM32(0x3746E0);   /* not a pointer until a level is up */
+        uint32_t step = g >= 0x10000u && g < 0x03F00000u ? MEM32(g + 0x1658) : 0;
+        fprintf(stderr, "[speed] frames %d steps %u interval %u rate %.1f\n",
+                frames, step - step0, MEM32(FR_INTERVAL), MEMF(FR_NOMINAL));
+        step0 = step;
+        frames = 0;
+        t0 = now;
+    }
+}
+
 /* Direct3D's wait for a vertical blank. Its one caller is the game's frame
  * limiter (sub_001FACB0), which repeats it until FR_INTERVAL blanks have
  * passed since the last frame -- one in play, so 60 frames a second -- and
  * then takes the frame's rate as FR_NOMINAL when exactly that many passed,
  * half of it for twice as many, and from its own stopwatch for anything else.
  *
+ * The game steps its world 60 times a second: each frame it runs
+ * 60 / FR_NOMINAL steps (sub_0013F390, which carries the fraction over), and
+ * one more whenever the rate it measured is below FR_NOMINAL.
+ *
  * At the menu's Original this is the original. At a cap the frame is paced
- * on the host's clock instead, and the limiter is shown a blank count that
- * sends it to the stopwatch; FR_NOMINAL follows the rate actually reached,
- * so what the game steps by it keeps real time. cdecl, no arguments. */
+ * on the host's clock instead. FR_NOMINAL is then this frame's own rate, so
+ * the steps add up to real time at any frame rate, and the limiter is shown
+ * exactly FR_INTERVAL blanks, so it takes the measured rate to be the same
+ * and never adds the extra step. cdecl, no arguments. */
 void sub_002F8D30(void)
 {
     static uint64_t next_ns, prev_ns;
     static uint32_t wrote, saved;
-    static double rate;
+    double rate = 0.0;
     int cap = recomp_settings()->fps_cap;
     uint64_t now;
     uint32_t interval;
@@ -190,6 +225,7 @@ void sub_002F8D30(void)
             wrote = 0;
         }
         next_ns = prev_ns = 0;
+        speed_probe(xbox_HostNowNs());
         /* KeWaitForSingleObject(&dev->vblank_event, 6, 1, FALSE, NULL), the
          * event's state cleared first. */
         { uint32_t _icall_esp = g_esp;
@@ -204,6 +240,14 @@ void sub_002F8D30(void)
         esp += 4;
         return;
     }
+
+    /* The front end asks for two blanks a frame and is written for that
+     * pace, so it keeps it: the cap is for play. */
+    interval = MEM32(FR_INTERVAL);
+    if (!interval)
+        interval = 1;
+    if (interval > 1 && (cap < 0 || cap > (int)(60 / interval)))
+        cap = (int)(60 / interval);
 
     now = xbox_HostNowNs();
     if (cap > 0) {
@@ -222,14 +266,13 @@ void sub_002F8D30(void)
         next_ns += period;
     }
 
-    /* The rate reached, smoothed over a few frames; the cap itself once it
-     * is being held. */
+    /* This frame's rate. A frame within a few percent of the cap counts as
+     * the cap: frames are on the cap's grid, so the small errors cancel. */
     if (prev_ns && now > prev_ns) {
-        double inst = 1e9 / (double)(now - prev_ns);
-        if (inst < 10.0) inst = 10.0;
-        if (inst > 1000.0) inst = 1000.0;
-        rate = rate > 0.0 ? rate * 0.9 + inst * 0.1 : inst;
-        if (cap > 0 && rate > (double)cap * 0.97)
+        rate = 1e9 / (double)(now - prev_ns);
+        if (rate < 10.0) rate = 10.0;
+        if (rate > 1000.0) rate = 1000.0;
+        if (cap > 0 && rate > (double)cap * 0.9 && rate < (double)cap * 1.1)
             rate = (double)cap;
     }
     prev_ns = now;
@@ -240,10 +283,8 @@ void sub_002F8D30(void)
         wrote = MEM32(FR_NOMINAL);
     }
 
-    interval = MEM32(FR_INTERVAL);
-    if (!interval)
-        interval = 1;
-    MEM32(FR_LAST) = MEM32(FR_VBLANKS) - 3 * interval;
+    speed_probe(now);
+    MEM32(FR_LAST) = MEM32(FR_VBLANKS) - interval;
     esp += 4;
 }
 
