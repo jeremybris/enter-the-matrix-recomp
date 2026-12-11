@@ -9,7 +9,10 @@
       "label": "Your copy of Enter the Matrix for Xbox (USA, Rev 1): its disc image (.iso), or the folder extracted from it, with Default.xbe.",
       "help": "A disc image is unpacked once into the game's own folder, so it needs about 5 GB free.",
       "formats": [{ "type": "file", "extensions": ["iso"] }, { "type": "folder" }],
-      "check": { "file": "Default.xbe", "xdvdfs": "default.xbe" }
+      "check": { "file": "Default.xbe", "xdvdfs": "default.xbe" },
+      "dumps": [
+        { "name": "USA (Rev 1) trimmed XISO", "size": 5183766528, "crc32": "4eb640e3" }
+      ]
     }
   ],
   "start": {
