@@ -3896,10 +3896,10 @@ index cee70c0..d6a73fc 100644
               * next flip lands mid-blit. */
 diff --git a/src/video/recomp_menu.c b/src/video/recomp_menu.c
 new file mode 100644
-index 0000000..bb45aee
+index 0000000..cc504a0
 --- /dev/null
 +++ b/src/video/recomp_menu.c
-@@ -0,0 +1,513 @@
+@@ -0,0 +1,543 @@
 +/*
 + * recomp_menu.c - host settings and their menu. See recomp_menu.h.
 + */
@@ -3919,14 +3919,16 @@ index 0000000..bb45aee
 +extern void xbox_FramebufferWindowSetFullscreen(int on);
 +extern void xbox_FramebufferWindowRefit(void);
 +
-+static RecompSettings s_set = { 2, 0, 0, 0, 200, 1000, 1, 0 };
++/* What a fresh install starts with (no recomp.ini yet). */
++#define SETTINGS_DEFAULT { 2, 0, 0, 0, 200, 1000, 1, 0 }
++static RecompSettings s_set = SETTINGS_DEFAULT;
 +static volatile LONG s_loaded, s_active, s_rev = 1;
 +static volatile LONG s_sel, s_wait_release, s_swallow;
 +static void (*s_apply)(const RecompSettings *, int);
 +
 +static const int k_scales[] = { 1, 2, 3, 4, 6 };
 +#define N_SCALES ((int)(sizeof k_scales / sizeof k_scales[0]))
-+enum { IT_SCALE, IT_WIDE, IT_FULL, IT_HDR, IT_PAPER, IT_PEAK, IT_FPS, IT_SKIP, IT_DONE, IT_COUNT };
++enum { IT_SCALE, IT_WIDE, IT_FULL, IT_HDR, IT_PAPER, IT_PEAK, IT_FPS, IT_SKIP, IT_DONE, IT_DEFAULT, IT_COUNT };
 +static const int k_caps[] = { 0, 30, 60, 120, -1 };   /* 0: the title's own; -1: none */
 +#define N_CAPS ((int)(sizeof k_caps / sizeof k_caps[0]))
 +#define PAPER_MIN 80
@@ -4071,6 +4073,15 @@ index 0000000..bb45aee
 +        s_apply(&s_set, what);
 +    settings_save();
 +    InterlockedIncrement(&s_rev);
++}
++
++/* The Default row: every setting back to what a fresh install has. */
++static void settings_reset(void)
++{
++    static const RecompSettings def = SETTINGS_DEFAULT;
++
++    s_set = def;
++    changed(RECOMP_SET_SCALE | RECOMP_SET_WIDESCREEN | RECOMP_SET_FULLSCREEN | RECOMP_SET_HDR);
 +}
 +
 +void recomp_menu_open(void)
@@ -4219,6 +4230,8 @@ index 0000000..bb45aee
 +            if (edge & B_A) {
 +                if (s_sel == IT_DONE)
 +                    menu_close();
++                else if (s_sel == IT_DEFAULT)
++                    settings_reset();
 +                else if (s_sel != IT_PAPER && s_sel != IT_PEAK)
 +                    step(1);
 +            }
@@ -4268,7 +4281,7 @@ index 0000000..bb45aee
 +    static const char *names[IT_COUNT] = { "Resolution", "Widescreen", "Fullscreen", "HDR",
 +                                            "Paper White", "Peak Brightness", "Frame Rate Cap",
 +                                            "Skip Intro Videos",
-+                                            "Done" };
++                                            "Done", "Default" };
 +
 +    big = CreateFontA(-(int)(20 * k), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, 0, 0,
 +                      ANTIALIASED_QUALITY, 0, "Arial");
@@ -4286,10 +4299,10 @@ index 0000000..bb45aee
 +    text(px + (int)(10 * k), (int)(91 * k), pw, "Settings added by the PC port", RGB(215, 235, 220),
 +         small, DT_LEFT);
 +    bar(px, (int)(114 * k), pw, 1, dim);
-+    bar(px, (int)(380 * k), pw, 1, dim);
++    bar(px, (int)(404 * k), pw, 1, dim);
 +
 +    for (i = 0; i < IT_COUNT; i++) {
-+        int y = y0 + i * row + (i == IT_DONE ? row / 2 : 0);
++        int y = y0 + i * row + (i >= IT_DONE ? row / 2 : 0);
 +        int sel = i == (int)s_sel;
 +        COLORREF c = sel ? RGB(235, 255, 240) : dim;
 +
@@ -4298,7 +4311,7 @@ index 0000000..bb45aee
 +            bar(px + (int)(20 * k), y - (int)(2 * k), pw - (int)(40 * k), 1, green);
 +            bar(px + (int)(20 * k), y + (int)(22 * k), pw - (int)(40 * k), 1, green);
 +        }
-+        if (i == IT_DONE) {
++        if (i >= IT_DONE) {
 +            text(px, y, pw, names[i], c, med, DT_CENTER);
 +            continue;
 +        }
@@ -4354,7 +4367,7 @@ index 0000000..bb45aee
 +        }
 +        text(px, y, pw - (int)(58 * k), val, sel ? green : dim, med, DT_RIGHT);
 +    }
-+    text(px + (int)(10 * k), (int)(388 * k), pw,
++    text(px + (int)(10 * k), (int)(412 * k), pw,
 +         "Up/Down  Select        Left/Right  Change        B  Back", dim, small, DT_LEFT);
 +    GdiFlush();
 +    DeleteObject(big); DeleteObject(med); DeleteObject(small);
@@ -4393,6 +4406,23 @@ index 0000000..bb45aee
 +    if (s_drawn_rev != rev) {
 +        draw(w, h);
 +        s_drawn_rev = rev;
++        {
++            /* RECOMP_MENU_DUMP=<file.bmp>: write the menu picture, for testing. */
++            const char *e = getenv("RECOMP_MENU_DUMP");
++            FILE *f = e ? fopen(e, "wb") : NULL;
++            if (f) {
++                BITMAPFILEHEADER fh;
++                BITMAPINFOHEADER ih;
++                memset(&fh, 0, sizeof fh); memset(&ih, 0, sizeof ih);
++                fh.bfType = 0x4D42; fh.bfOffBits = sizeof fh + sizeof ih;
++                fh.bfSize = fh.bfOffBits + w * h * 4;
++                ih.biSize = sizeof ih; ih.biWidth = (LONG)w; ih.biHeight = -(LONG)h;
++                ih.biPlanes = 1; ih.biBitCount = 32;
++                fwrite(&fh, sizeof fh, 1, f); fwrite(&ih, sizeof ih, 1, f);
++                fwrite(s_px, 4, (size_t)w * h, f);
++                fclose(f);
++            }
++        }
 +        *changed_out = 1;
 +    }
 +    return s_px;
