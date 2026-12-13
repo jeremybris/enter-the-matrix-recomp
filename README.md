@@ -86,6 +86,33 @@ With `--data`, saves are in `<data>\saves`, settings in `<data>\recomp.ini`
 and the log in `<data>\logs\etm.log`. Without it, everything stays where it
 always was.
 
+## Controls
+
+Any XInput controller works (an Xbox pad, or another brand's through a tool
+that presents it as one, such as Steam Input or DS4Windows). Every connected
+controller drives player one, whichever number Windows gave it.
+
+Keyboard and mouse work with nothing to set up:
+
+| Key | Xbox button |
+|---|---|
+| W A S D | Left stick |
+| Mouse | Right stick |
+| Left / right mouse button | Right / left trigger |
+| Space, E, R, C | A, B, X, Y |
+| Mouse wheel or middle button | Y |
+| Q, F | White, Black |
+| Arrow keys | D-pad |
+| Enter or Esc | Start |
+| Tab | Back |
+| Left Shift, Left Ctrl | Left / right stick click |
+
+The mouse pointer is taken once you use one of these keys; F9 lets it go and
+takes it back. F1 opens the Recomp menu and F11 switches fullscreen. Set the
+environment variable `RECOMP_MKB=0` to turn keyboard and mouse off, and put
+`sens`, `invert_y` and the like in an `mkb.ini` beside the executable to tune
+the mouse.
+
 ## RecompLauncher
 
 `recomplauncher.json` tells [RecompLauncher](https://recomplauncher.com) how

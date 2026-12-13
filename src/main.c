@@ -388,6 +388,10 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
              * Give such events a host event; otherwise the wait fails at
              * once and the game thread spins a whole core between frames. */
             { "RECOMP_TITLE_KEVENTS", "1" },
+            /* Keyboard and mouse play as the controller with nothing to set
+             * up: WASD and the mouse are the sticks. The mouse is captured
+             * only once a key is used, and F9 lets it go. 0 turns it off. */
+            { "RECOMP_MKB", "1" },
         };
         size_t i;
         for (i = 0; i < sizeof defaults / sizeof defaults[0]; i++)
