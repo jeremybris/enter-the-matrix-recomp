@@ -12,4 +12,9 @@
  * has run, or the copy could not be found. */
 int etm_launcher_setup(char *game_dir, size_t game_cap, char *save_dir, size_t save_cap);
 
+/* The same on Linux (launcher_support_posix.c), where the command line is
+ * main()'s. */
+int etm_launcher_setup_args(int argc, char **argv, char *game_dir, size_t game_cap,
+                            char *save_dir, size_t save_cap);
+
 #endif

@@ -35,6 +35,11 @@ set(XBOXRECOMP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../xboxrecomp" CACHE PATH
 
 # Add xboxrecomp as a subdirectory -- this builds all 6 runtime libraries
 # and provides the 'xboxrecomp' umbrella target to link against.
+# Linux: the game drives the NV2A pushbuffer executor directly, so the
+# toolkit's OpenGL Direct3D 8 layer (and its libepoxy dependency) is left out.
+if(NOT WIN32)
+    set(XBOXRECOMP_BUILD_D3D8 OFF CACHE BOOL "" FORCE)
+endif()
 add_subdirectory(${XBOXRECOMP_DIR} ${CMAKE_BINARY_DIR}/xboxrecomp)
 
 # ── Recompiled game executable ──────────────────────────────────
@@ -50,10 +55,8 @@ file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "src/recomp/gen/*.c")
 
 # Core game sources
 set(GAME_SOURCES
-    src/main.c
     src/recomp_manual.c
     src/etm_overrides.c
-    src/launcher_support.c
     # Add game-specific sources here, e.g.:
     # src/asset_loader.c
     # src/custom_renderer.c
@@ -64,6 +67,12 @@ set(GAME_SOURCES
 #   src/recomp/gen/recomp_funcs.h    - extern declarations for all recompiled functions
 #   src/recomp/recomp_dispatch.h     - binary search dispatch table
 #   src/recomp/recomp_types.h        - register model, ICALL macros, MEM helpers
+
+if(WIN32)
+    list(APPEND GAME_SOURCES src/main.c src/launcher_support.c)
+else()
+    list(APPEND GAME_SOURCES src/main_posix.c src/launcher_support_posix.c)
+endif()
 
 add_executable(${PROJECT_NAME} WIN32
     ${GAME_SOURCES}
@@ -78,9 +87,11 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/recomp
     ${XBOXRECOMP_DIR}/include
+    ${XBOXRECOMP_DIR}/src/d3d      # d3d8_xbox.h, for the umbrella header
 )
 
 # Windows SDK libraries needed at link time
+if(WIN32)
 target_link_libraries(${PROJECT_NAME} PRIVATE
     d3d11
     dxgi
@@ -91,6 +102,20 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     # function's symbol, i.e. to the guest function that faulted.
     dbghelp
 )
+else()
+    # GCC/Clang: the generated code is x86 arithmetic written as C. It relies
+    # on wrapping signed overflow and on reading memory through any type, so
+    # both are made defined. -O1 keeps the 95 MB of generated code buildable
+    # on an ordinary machine. -rdynamic lets the crash report name functions.
+    file(GLOB_RECURSE _etm_gen "${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/gen/*.c")
+    target_compile_options(${PROJECT_NAME} PRIVATE -fwrapv -fno-strict-aliasing -w)
+    set_source_files_properties(${_etm_gen} PROPERTIES COMPILE_OPTIONS "-O1")
+    # The software renderer lives in the toolkit's kernel library and is the
+    # frame rate: build it as the Windows build does (/Ob3 /arch:AVX2 /fp:fast).
+    target_compile_options(xbox_kernel PRIVATE -O3 -mavx2 -mfma -ffast-math -fno-finite-math-only)
+    target_link_options(${PROJECT_NAME} PRIVATE -rdynamic)
+    target_link_libraries(${PROJECT_NAME} PRIVATE m pthread)
+endif()
 
 # MSVC-specific: large address aware, increase section limit for big generated files
 if(MSVC)

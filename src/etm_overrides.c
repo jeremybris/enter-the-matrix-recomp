@@ -16,9 +16,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/* Win32 without <windows.h>: recomp_funcs.h and windows.h do not mix well. */
-__declspec(dllimport) void __stdcall Sleep(unsigned long ms);
-__declspec(dllimport) unsigned long long __stdcall GetTickCount64(void);
+/* Win32 without <windows.h>: recomp_funcs.h and windows.h do not mix well.
+ * On Linux the same calls come from the toolkit's platform layer
+ * (platform/win32_compat.h), restated here for the same reason. */
+#ifdef _WIN32
+#define ETM_WINAPI(ret) __declspec(dllimport) ret __stdcall
+#define ETM_STDCALL __stdcall
+typedef unsigned long etm_dword;
+#else
+#define ETM_WINAPI(ret) ret
+#define ETM_STDCALL
+typedef uint32_t etm_dword;
+#endif
+ETM_WINAPI(void) Sleep(etm_dword ms);
+ETM_WINAPI(unsigned long long) GetTickCount64(void);
 
 void nv2a_pb_set_semaphore_target(uint32_t guest_va);   /* nv2a_backend.h */
 
@@ -107,8 +118,8 @@ typedef struct { int scale, widescreen, fullscreen, hdr, paper_nits, peak_nits, 
 const RecompSettings *recomp_settings(void);
 void recomp_menu_open(void);
 int  recomp_menu_active(void);
-__declspec(dllimport) void *__stdcall CreateThread(void *, size_t, unsigned long (__stdcall *)(void *),
-                                                   void *, unsigned long, unsigned long *);
+ETM_WINAPI(void *) CreateThread(void *, size_t, etm_dword (ETM_STDCALL *)(void *),
+                                void *, etm_dword, etm_dword *);
 
 #define FE_PTR          0x0037C820u    /* global: the front-end object */
 #define FE_SCREEN       0x20u          /* 8: Options */
@@ -125,7 +136,7 @@ __declspec(dllimport) void *__stdcall CreateThread(void *, size_t, unsigned long
  *
  * It also keeps the game's own widescreen word on the host's setting: a
  * loaded save writes it back. */
-static unsigned long __stdcall recomp_watch(void *unused)
+static etm_dword ETM_STDCALL recomp_watch(void *unused)
 {
     (void)unused;
     for (;;) {
@@ -166,7 +177,7 @@ const RecompSettings *recomp_settings(void);
 /* -- Quit from the pause menu ------------------------------------------------ */
 
 void recomp_exit_hook_run(const char *reason);  /* recomp_exit_hook.h */
-__declspec(dllimport) __declspec(noreturn) void __stdcall ExitProcess(unsigned int code);
+ETM_WINAPI(void) ExitProcess(unsigned int code);
 
 #define GAME_MODE     0x00376550u   /* 2 in a level, 1 in the front end */
 #define GAME_FLAGS    0x0037649Cu
@@ -326,6 +337,7 @@ void sub_00148A00(void)
     int32_t _fas = 0, _fbs = 0;
     (void)_fa; (void)_fb; (void)_fas; (void)_fbs; (void)_flags;
 
+#ifdef _WIN32   /* the Recomp menu is drawn by the Windows renderer only */
     if (MEM32(esp) == OPTIONS_SELECT_RET) {
         static const char label[] = "Recomp";
         uint32_t list = ecx, sp = esp, text, init, i;
@@ -349,6 +361,7 @@ void sub_00148A00(void)
         esp = sp;
         ecx = list;
     }
+#endif
 
     PUSH32(esp, esi);
     esi = MEM32(esp + 8);

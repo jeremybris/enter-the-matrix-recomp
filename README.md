@@ -1,4 +1,4 @@
-# Enter the Matrix (Xbox) — static recompilation for Windows
+# Enter the Matrix (Xbox) — static recompilation for Windows and Linux
 
 A PC port of the original Xbox release of *Enter the Matrix*, made by
 statically recompiling the game's executable to C with
@@ -16,6 +16,7 @@ copy of the game (USA, Rev 1) and generate the code from it yourself.
 | Path | What it is |
 |---|---|
 | `src/main.c` | Entry point: loads the XBE, sets the runtime options this game needs |
+| `src/main_posix.c`, `src/launcher_support_posix.c`, `build-linux.sh` | The same for Linux: entry point, `--game`/`--data`/`--prepare`, and the build script |
 | `src/etm_overrides.c` | Hand-written replacements for a few recompiled functions (D3D fence wait, disc check, Recomp menu row, intro videos, frame-rate cap) |
 | `src/launcher_support.c` | `--game`, `--data`, `--prepare`: finds or unpacks the player's copy and keeps saves, settings and logs in the data folder |
 | `recomplauncher.json`, `package.ps1` | RecompLauncher manifest and the script that packs a release zip |
@@ -50,14 +51,37 @@ Lay the folders out side by side:
 git clone --branch v0.19.0 https://github.com/sp00nznet/xboxrecomp.git
 git clone https://github.com/jeremybris/enter-the-matrix-recomp.git etm
 git -C xboxrecomp apply ..\etm\patches\xboxrecomp-etm.patch
+.\etm\analyze.ps1
 .\etm\regen.ps1
 ```
 
-`regen.ps1` generates `src\recomp\gen` from `game_files\Default.xbe` and
+`analyze.ps1` disassembles `game_files\Default.xbe` (once, and again whenever
+`seeds.json` changes); `regen.ps1` generates `src\recomp\gen` from `game_files\Default.xbe` and
 builds `build\etm.exe`. MSVC cannot write debug files under very long paths,
 so use a short root (for example a `subst` drive).
 
 `tools\xiso.py extract <iso> <outdir>` extracts a disc image you own.
+
+### Linux
+
+Requirements: x86-64 Linux, GCC or Clang, CMake, Ninja, Python 3 with the
+`capstone` module, and the SDL2 and OpenSSL development packages
+(Debian/Ubuntu:
+`sudo apt install build-essential cmake ninja-build python3 python3-capstone libsdl2-dev libssl-dev`).
+
+Same folder layout, then:
+
+```bash
+git clone --branch v0.19.0 https://github.com/sp00nznet/xboxrecomp.git
+git clone https://github.com/jeremybris/enter-the-matrix-recomp.git etm
+git -C xboxrecomp apply ../etm/patches/xboxrecomp-etm.patch
+./etm/build-linux.sh
+```
+
+`build-linux.sh` analyses `game_files/Default.xbe` (the first time, or with
+`--analyze`), generates `src/recomp/gen` from it and builds `build/etm`.
+`--build-only` skips the regeneration and
+`--package v1.2.3` also packs `dist/EnterTheMatrixRecomp-v1.2.3-Linux-x64.tar.gz`.
 
 ## Running
 
@@ -86,6 +110,11 @@ With `--data`, saves are in `<data>\saves`, settings in `<data>\recomp.ini`
 and the log in `<data>\logs\etm.log`. Without it, everything stays where it
 always was.
 
+On Linux the program is `build/etm` and takes the same three options
+(`./etm --game ~/dumps/EnterTheMatrix`). File names in the game folder may be
+in any letter case. There is no Recomp menu there; edit `recomp.ini` by hand
+(`widescreen`, `fullscreen`, `skip_intro_videos`, `fps_cap`).
+
 ## Controls
 
 Any XInput controller works (an Xbox pad, or another brand's through a tool
@@ -113,6 +142,23 @@ environment variable `RECOMP_MKB=0` to turn keyboard and mouse off, and put
 `sens`, `invert_y` and the like in an `mkb.ini` beside the executable to tune
 the mouse.
 
+On Linux the keyboard alone plays as the controller (there is no mouse look
+yet), on top of any controller SDL2 finds:
+
+| Key | Xbox button |
+|---|---|
+| W A S D | Left stick |
+| I J K L | Right stick |
+| Z, X, C, V | A, B, X, Y |
+| Q, E | White, Black |
+| 1, 3 | Left / right trigger |
+| Arrow keys | D-pad |
+| Enter | Start |
+| Backspace | Back |
+| Shift, Ctrl | Left / right stick click |
+
+`RECOMP_KEYBOARD=0` turns it off.
+
 ## RecompLauncher
 
 `recomplauncher.json` tells [RecompLauncher](https://recomplauncher.com) how
@@ -124,3 +170,16 @@ with that file at the top.
 
 The game boots, plays its menus and the first level with sound and controller
 input. Only the first level has had real testing.
+
+The Linux build is new and has had far less testing: it has been run under
+WSL2 only, through the menus, a new game, the story movie and the first two
+areas, driven by scripted controller input. What it does not have yet:
+
+- **No graphics-card renderer.** The Direct3D 11 renderer is Windows-only, so
+  Linux draws with the toolkit's software rasteriser at the console's own
+  resolution. That is correct but slow: single-digit frames per second in a
+  level on the test machine. Resolution scale and HDR do not apply.
+- No Recomp menu (edit `recomp.ini` by hand) and no keyboard-and-mouse layer
+  with mouse look (the keyboard map above stands in).
+- Not yet tried: a real desktop session, a sound device, a physical
+  controller, `--prepare` with a disc image, RecompLauncher.

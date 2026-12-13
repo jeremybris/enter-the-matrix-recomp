@@ -114,7 +114,11 @@ recomp_func_t recomp_lookup_manual(uint32_t xbox_va)
  */
 /* Guest return addresses on the calling thread's stack, innermost first:
  * names the guest code that made a bad indirect call. */
+#ifdef _WIN32
 extern __declspec(thread) uint32_t g_esp;
+#else
+extern __thread uint32_t g_esp;
+#endif
 static void etm_dump_guest_callers(void)
 {
     const uint32_t *sp = (const uint32_t *)((uintptr_t)g_xbox_mem_offset + g_esp);
