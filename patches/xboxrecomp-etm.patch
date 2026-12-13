@@ -121,10 +121,50 @@ index 84634eb..e5dba78 100644
  else()
      target_compile_options(xbox_kernel PRIVATE -Wall -Wextra -Wno-unused-parameter -O2)
 diff --git a/src/kernel/kernel_bridge.c b/src/kernel/kernel_bridge.c
-index 2c61727..c7288d3 100644
+index 2c61727..8405d31 100644
 --- a/src/kernel/kernel_bridge.c
 +++ b/src/kernel/kernel_bridge.c
-@@ -10964,7 +10964,16 @@ static void kernel_thunk_dispatch_body(void)
+@@ -1527,13 +1527,37 @@ static void bridge_free_guest_pages(uint32_t base_ptr, uint32_t size_ptr,
+     base = BRIDGE_MEM32(base_ptr);
+     size = BRIDGE_MEM32(size_ptr);
+ 
++    /* A release may name its size, as the kernel allows: the whole block, or
++     * its end. Enter the Matrix reads each level file into one buffer, keeps
++     * the front and releases the rest from a page boundary to the last byte;
++     * refused, those megabytes never came back and a later level's buffer
++     * found no room, which the game reports as a dirty disc. A release from
++     * the middle of a block that stops short of its end is still refused. */
++    if (free_type == BRIDGE_MEM_RELEASE && size != 0) {
++        uint32_t rest = xbox_HeapBlockSize(base);
++        if (rest && ((size + 0xFFFu) & ~0xFFFu) >= rest) {
++            if (!bridge_heap_interior(base, rest)) {
++                size = 0;                       /* the whole block: below */
++            } else if (!(base & 0xFFFu) && xbox_HeapFreeTail(base)) {
++                BRIDGE_MEM32(size_ptr) = rest;
++                g_eax = 0;
++                releases++;
++                return;
++            }
++        }
++    }
+     if ((free_type != BRIDGE_MEM_DECOMMIT && free_type != BRIDGE_MEM_RELEASE)
+             || (free_type == BRIDGE_MEM_RELEASE && size != 0)) {
+         g_eax = 0xC00000F0u;           /* STATUS_INVALID_PARAMETER_2..3 */
+         if (refused++ < 8) {
++            uint32_t rest = xbox_HeapBlockSize(base), back = 0;
++            while (rest && back < base
++                    && xbox_HeapBlockSize(base - back - 1) == rest + back + 1)
++                back++;
+             fprintf(stderr, "  [KERNEL] NtFreeVirtualMemory: base=0x%08X "
+-                    "size=%u type=0x%X refused (bad type/size)\n",
+-                    base, size, free_type);
++                    "size=%u type=0x%X refused (bad type/size; block 0x%08X"
++                    " of %u bytes)\n",
++                    base, size, free_type, base - back, rest + back);
+             fflush(stderr);
+         }
+         return;
+@@ -10964,7 +10988,16 @@ static void kernel_thunk_dispatch_body(void)
          fflush(stderr);
      }
  
@@ -141,7 +181,7 @@ index 2c61727..c7288d3 100644
          static DWORD last_summary_tick = 0;
          DWORD now = GetTickCount();
          if (last_summary_tick == 0) last_summary_tick = now;
-@@ -10996,6 +11005,7 @@ static void kernel_thunk_dispatch_body(void)
+@@ -10996,6 +11029,7 @@ static void kernel_thunk_dispatch_body(void)
              fflush(stderr);
              last_summary_tick = now;
          }
@@ -3580,6 +3620,89 @@ index bacf505..2b0fa25 100644
 +int nv2a_vsh_gpu_program(const char **body, uint64_t *hash, uint32_t *inputs);
 +
  #endif
+diff --git a/src/kernel/xbox_memory_layout.c b/src/kernel/xbox_memory_layout.c
+index 36739a1..d6edc26 100644
+--- a/src/kernel/xbox_memory_layout.c
++++ b/src/kernel/xbox_memory_layout.c
+@@ -5084,12 +5084,65 @@ void xbox_HeapFree(uint32_t xbox_va)
+              * reused at once is named afresh after this, not wiped by it. */
+             heap_forget_ram_names(m);
+         }
++        /* A freed block at the very top goes back to the bump pointer. Left
++         * as a free block it and the untouched space above it are two pieces,
++         * and a request bigger than either fails with room for it in the two
++         * together: Enter the Matrix loads each level file into one buffer
++         * and frees it, the first (4.7 MB) sat on top of the heap, and the
++         * next level's (5.5 MB) then fitted neither that hole nor the 4.2 MB
++         * above it, which the game reports as a dirty disc. */
++        while (g_heap_block_count > 0) {
++            int t = g_heap_block_count - 1;
++            if (g_heap_blocks[t].size == 0) {
++                g_heap_block_count--;
++            } else if (g_heap_blocks[t].free &&
++                       g_heap_blocks[t].addr + g_heap_blocks[t].size == g_heap_next) {
++                static int told = 0;
++                g_heap_next = g_heap_blocks[t].addr;
++                g_heap_block_count--;
++                if (told++ < 8) {
++                    fprintf(stderr, "  [HEAP] top block freed (%u bytes): used %u/%u\n",
++                            g_heap_blocks[t].size, g_heap_next - XBOX_HEAP_BASE,
++                            (unsigned)(XBOX_HEAP_TOP - XBOX_HEAP_BASE));
++                    fflush(stderr);
++                }
++            } else {
++                break;
++            }
++        }
+         ReleaseSRWLockExclusive(&g_heap_lock);
+         return;
+     }
+     ReleaseSRWLockExclusive(&g_heap_lock);
+ }
+ 
++/* Give back the end of a live block, from `xbox_va` (inside it) to its last
++ * byte; the front stays allocated. Returns the bytes freed, 0 when xbox_va is
++ * not strictly inside a live block or the table is full. */
++uint32_t xbox_HeapFreeTail(uint32_t xbox_va)
++{
++    uint32_t tail = 0;
++
++    AcquireSRWLockExclusive(&g_heap_lock);
++    for (int i = 0; i < g_heap_block_count; i++) {
++        uint32_t a = g_heap_blocks[i].addr, n = g_heap_blocks[i].size;
++        if (g_heap_blocks[i].free || xbox_va <= a || xbox_va >= a + n)
++            continue;
++        /* The tail becomes a live block of its own, which xbox_HeapFree then
++         * frees like any other (merging, and lowering the bump pointer). */
++        if (heap_insert_free(i + 1, xbox_va, a + n - xbox_va)) {
++            g_heap_blocks[i + 1].free = 0;
++            g_heap_blocks[i].size = xbox_va - a;
++            tail = a + n - xbox_va;
++        }
++        break;
++    }
++    ReleaseSRWLockExclusive(&g_heap_lock);
++    if (tail)
++        xbox_HeapFree(xbox_va);
++    return tail;
++}
++
+ HANDLE xbox_GetMappingHandle(void)
+ {
+     return g_mapping_handle;
+diff --git a/src/kernel/xbox_memory_layout.h b/src/kernel/xbox_memory_layout.h
+index 60f52db..0bc8d96 100644
+--- a/src/kernel/xbox_memory_layout.h
++++ b/src/kernel/xbox_memory_layout.h
+@@ -547,6 +547,8 @@ uint32_t xbox_HeapAlloc(uint32_t size, uint32_t alignment);
+  * Free a block from the Xbox heap. Currently a no-op (bump allocator).
+  */
+ void xbox_HeapFree(uint32_t xbox_va);
++/* Free a live block from xbox_va (inside it) to its end; returns bytes freed. */
++uint32_t xbox_HeapFreeTail(uint32_t xbox_va);
+ 
+ /**
+  * Bytes remaining in the heap block containing this guest address, or 0 if the
 diff --git a/src/usb/usb_gamepad.c b/src/usb/usb_gamepad.c
 index 1374888..7559d09 100644
 --- a/src/usb/usb_gamepad.c
