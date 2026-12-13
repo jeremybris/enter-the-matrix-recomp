@@ -89,6 +89,30 @@ index e54497f..fe41880 100644
          if (fe_trapped &&
              (qatomic_read(&d->regs[NV_PAPU_FECTL]) &
               NV_PAPU_FECTL_FEMETHMODE_TRAPPED)) {
+diff --git a/src/apu/apu_dsp.c b/src/apu/apu_dsp.c
+index bd36f2a..8930271 100644
+--- a/src/apu/apu_dsp.c
++++ b/src/apu/apu_dsp.c
+@@ -279,9 +279,16 @@ void mcpx_apu_dsp_frame(MCPXAPUState *d,
+              * mixdown that stops discarding audio. */
+             float left, right;
+             if (mcpx_apu_mixdown_all()) {
+-                left = 0.0f;
+-                right = 0.0f;
+-                for (int b = 0; b < NUM_MIXBINS; ++b) {
++                /* Bins 2 and 3 are the centre and the subwoofer, not a
++                 * left/right pair: they belong in both speakers. Treated as
++                 * a pair, a film's dialogue (centre) came out of the left
++                 * speaker alone -- Enter the Matrix's story movies carry a
++                 * 5.1 track -- and the bass out of the right. -3 dB each
++                 * side keeps their loudness. */
++                float mid = (mixbins[2][i] + mixbins[3][i]) * 0.70710678f;
++                left  = mixbins[0][i] + mid;
++                right = mixbins[1][i] + mid;
++                for (int b = 4; b < NUM_MIXBINS; ++b) {
+                     if (b & 1) right += mixbins[b][i];
+                     else       left  += mixbins[b][i];
+                 }
 diff --git a/src/input/mkb_input.c b/src/input/mkb_input.c
 index d6f0042..524f6ba 100644
 --- a/src/input/mkb_input.c
@@ -327,6 +351,68 @@ index 2c61727..8405d31 100644
      }
  
      /* Pop the dummy return address that PUSH32(esp, 0) pushed before RECOMP_ICALL.
+diff --git a/src/kernel/kernel_rtl.c b/src/kernel/kernel_rtl.c
+index 79a2715..aaf04b4 100644
+--- a/src/kernel/kernel_rtl.c
++++ b/src/kernel/kernel_rtl.c
+@@ -203,6 +203,8 @@ typedef struct {
+     volatile uint32_t      owner_site;
+     volatile unsigned long owner_tid;
+     volatile long          depth;
++    /* Threads blocked in Enter on this lock; see the handover in Leave. */
++    volatile long          waiters;
+ } XBOX_CS_SLOT;
+ 
+ static XBOX_CS_SLOT g_cs_table[XBOX_CS_TABLE_SIZE];
+@@ -701,8 +703,13 @@ VOID __stdcall xbox_RtlEnterCriticalSection(PRTL_CRITICAL_SECTION CriticalSectio
+     /* Contended: the holder is a guest thread that needs the CPU to leave
+      * it (RECOMP_GUEST_LOCK), so tell the waiters the CPU is free now. */
+     xbox_GuestCpuBlocked();
+-    EnterCriticalSection(cs);
+-    xbox_cs_note_owner(cs);
++    {
++        XBOX_CS_SLOT* slot = xbox_cs_slot_of(cs);
++        if (slot) InterlockedIncrement(&slot->waiters);
++        EnterCriticalSection(cs);
++        xbox_cs_note_owner(cs);
++        if (slot) InterlockedDecrement(&slot->waiters);
++    }
+     if (g_cs_contention_reports <= 16) {
+         fprintf(stderr, "  [CS] thread %lu acquired 0x%08X\n",
+                 GetCurrentThreadId(),
+@@ -794,6 +801,32 @@ VOID __stdcall xbox_RtlLeaveCriticalSection(PRTL_CRITICAL_SECTION CriticalSectio
+         cs_watch("drop", CriticalSection);
+         xbox_cs_clear_owner(cs);
+         LeaveCriticalSection(cs);
++        /* Hand the lock to a thread that is waiting for it.
++         *
++         * A host critical section is not fair: the thread that releases it
++         * can take it again before a woken waiter has run, and a thread that
++         * does so in a loop keeps the waiter out for good. On the one-CPU
++         * console that loop works, because its Sleep(0) between the release
++         * and the next take runs the waiter. Enter the Matrix's loading
++         * screen is such a loop (release, Sleep(0), take, with the frame's
++         * wait inside the lock), and on some machines the main thread never
++         * got the lock back: the loading screen ran for ever. So a release
++         * with waiters waits, briefly, until one of them has it. */
++        {
++            XBOX_CS_SLOT* slot = xbox_cs_slot_of(cs);
++            if (slot && slot->waiters > 0 && slot->owner_tid == 0) {
++                LARGE_INTEGER f, t0, t;
++                int n = 0;
++                QueryPerformanceFrequency(&f);
++                QueryPerformanceCounter(&t0);
++                while (slot->waiters > 0 && slot->owner_tid == 0) {
++                    if (++n > 64) Sleep(0); else YieldProcessor();
++                    QueryPerformanceCounter(&t);
++                    if ((t.QuadPart - t0.QuadPart) * 1000 > f.QuadPart * 5)
++                        break;                      /* 5 ms: give up */
++                }
++            }
++        }
+     }
+     }
+ }
 diff --git a/src/kernel/nv2a_d3d11.c b/src/kernel/nv2a_d3d11.c
 new file mode 100644
 index 0000000..fd0417f
