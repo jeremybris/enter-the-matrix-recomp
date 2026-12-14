@@ -4064,6 +4064,151 @@ index 60f52db..0bc8d96 100644
  
  /**
   * Bytes remaining in the heap block containing this guest address, or 0 if the
+diff --git a/src/usb/ohci.c b/src/usb/ohci.c
+index 94c6b17..8e2dfc3 100644
+--- a/src/usb/ohci.c
++++ b/src/usb/ohci.c
+@@ -191,6 +191,35 @@ static int s_npads = 1;          /* RECOMP_USB_PADS */
+ static int s_enabled;
+ static int s_trace;
+ 
++/* HcInterruptStatus and HcInterruptEnable are written from two sides: the
++ * guest's driver (acknowledge, enable, disable -- on whichever guest thread
++ * its ISR or DPC runs) and the controller thread (start of frame every tick,
++ * the done queue, the root hub). Both sides used plain |= and &= on the same
++ * word, so one side's update could undo the other's:
++ *
++ *  - the driver acknowledging StartOfFrame while the controller thread set
++ *    WritebackDoneHead lost the WDH. The done queue it announced was then
++ *    overwritten by the next one, the transfers on it never completed, and
++ *    the driver waited for them for good -- Enter the Matrix sat on a black
++ *    screen at start-up, about one launch in five on a loaded machine;
++ *  - the controller thread setting StartOfFrame while the driver acknowledged
++ *    WDH brought the WDH back with HccaDoneHead already zeroed.
++ *
++ * Every change to the two registers, and the done-queue publish and retire
++ * that go with WDH, now happen under this lock. It is held for a few
++ * instructions and never across a call into the guest. */
++static volatile LONG s_intr_lock;
++static void intr_lock(void)
++{
++    while (InterlockedExchange(&s_intr_lock, 1))
++        Sleep(0);
++}
++static void intr_unlock(void)
++{
++    InterlockedExchange(&s_intr_lock, 0);
++}
++static void intr_status_set(OhciController *hc, uint32_t bits);
++
+ static uint32_t *reg_of(OhciController *hc, uint32_t off)
+ {
+     return (off < OHCI_REG_MAX) ? &hc->reg[off / 4] : NULL;
+@@ -198,6 +227,13 @@ static uint32_t *reg_of(OhciController *hc, uint32_t off)
+ 
+ /* ---- register semantics ------------------------------------------------ */
+ 
++static void intr_status_set(OhciController *hc, uint32_t bits)
++{
++    intr_lock();
++    hc->reg[HcInterruptStatus / 4] |= bits;
++    intr_unlock();
++}
++
+ static uint64_t ohci_read(void *dev, uint32_t off, int size)
+ {
+     OhciController *hc = (OhciController *)dev;
+@@ -280,6 +316,7 @@ static void ohci_write(void *dev, uint32_t off, uint64_t val, int size)
+          * driver that checks the head before trusting the interrupt walks
+          * them a second time. That is a plausible way to enumerate a device
+          * perfectly and then stop, which is what happened here. */
++        intr_lock();
+         if ((v & INTR_WDH) && (*r & INTR_WDH)) {
+             uint32_t hcca = hc->reg[HcHCCA / 4];
+             if (hcca)
+@@ -288,14 +325,19 @@ static void ohci_write(void *dev, uint32_t off, uint64_t val, int size)
+         }
+         *r &= ~v;                       /* write 1 to clear                 */
+         hc->ack_seq++;
++        intr_unlock();
+         return;
+ 
+     case HcInterruptEnable:
++        intr_lock();
+         hc->reg[HcInterruptEnable / 4] |= v;
++        intr_unlock();
+         return;
+ 
+     case HcInterruptDisable:
++        intr_lock();
+         hc->reg[HcInterruptEnable / 4] &= ~v;
++        intr_unlock();
+         return;
+ 
+     case HcFmNumber:
+@@ -357,7 +399,7 @@ static void ohci_write(void *dev, uint32_t off, uint64_t val, int size)
+             if (*ps & PORT_CCS)
+                 *ps |= PORT_PES;
+             *ps |= PORT_PRSC;
+-            hc->reg[HcInterruptStatus / 4] |= INTR_RHSC;
++            intr_status_set(hc, INTR_RHSC);
+         }
+         return;
+     }
+@@ -776,10 +818,12 @@ static void ohci_publish_done(OhciController *hc, uint32_t done_head)
+ {
+     uint32_t hcca = hc->reg[HcHCCA / 4];
+ 
++    intr_lock();
+     if (hcca)
+         wr32(hcca + HCCA_DONE_HEAD, done_head);
+     hc->reg[HcDoneHead / 4] = done_head;
+     hc->reg[HcInterruptStatus / 4] |= INTR_WDH;
++    intr_unlock();
+ }
+ 
+ /* Both runners add to the caller's done queue rather than publishing their
+@@ -979,7 +1023,12 @@ static void ohci_raise(OhciController *hc, uint32_t source)
+     uint32_t enable = hc->reg[HcInterruptEnable / 4];
+     int claimed;
+ 
+-    hc->reg[HcInterruptStatus / 4] |= source;
++    /* What is pending now, not what was when the caller looked. The caller
++     * may have waited for the one-CPU gate since, and an interrupt run on
++     * the gate's holder in that time has acknowledged these sources; setting
++     * them again here announced a done queue that had already been retired
++     * (HccaDoneHead zero) and the driver walked nothing as a descriptor. */
++    source &= hc->reg[HcInterruptStatus / 4];
+ 
+     if (!(enable & INTR_MIE) || !(enable & source))
+         return;
+@@ -1127,7 +1176,7 @@ static DWORD WINAPI ohci_thread(LPVOID unused)
+             unsigned port = pspec ? (unsigned)atoi(pspec) : (s_ndp >= 4 ? 2u : 0u);
+             if (port >= s_ndp) port = s_ndp - 1u;
+             hc->reg[(HcRhPortStatus1 + port * 4) / 4] |= PORT_CCS | PORT_CSC;
+-            hc->reg[HcInterruptStatus / 4] |= INTR_RHSC;
++            intr_status_set(hc, INTR_RHSC);
+             plugged = 1;
+             s_plugged_pads = 1;
+             first_port = port;
+@@ -1145,7 +1194,7 @@ static DWORD WINAPI ohci_thread(LPVOID unused)
+             if (++settle > 50) {                 /* ~1 s after the last */
+                 unsigned port = (first_port + (unsigned)s_plugged_pads) % s_ndp;
+                 hc->reg[(HcRhPortStatus1 + port * 4) / 4] |= PORT_CCS | PORT_CSC;
+-                hc->reg[HcInterruptStatus / 4] |= INTR_RHSC;
++                intr_status_set(hc, INTR_RHSC);
+                 fprintf(stderr, "  [OHCI0] pad %d arriving on port %u%c",
+                         s_plugged_pads + 1, port + 1, 10);
+                 fflush(stderr);
+@@ -1177,7 +1226,7 @@ static DWORD WINAPI ohci_thread(LPVOID unused)
+              * controller zeroes, so a dword write is what hardware does. */
+             if (hcca)
+                 wr32(hcca + 0x80, hc->reg[HcFmNumber / 4]);
+-            hc->reg[HcInterruptStatus / 4] |= INTR_SF;
++            intr_status_set(hc, INTR_SF);
+         }
+ 
+         /* Be the bus master. ControlListEnable in HcControl says the driver
 diff --git a/src/usb/usb_gamepad.c b/src/usb/usb_gamepad.c
 index 1374888..7559d09 100644
 --- a/src/usb/usb_gamepad.c
