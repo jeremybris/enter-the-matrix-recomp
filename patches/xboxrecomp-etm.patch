@@ -623,10 +623,10 @@ index c2aece7..0ada271 100644
          }
 diff --git a/src/kernel/nv2a_d3d11.c b/src/kernel/nv2a_d3d11.c
 new file mode 100644
-index 0000000..b2be058
+index 0000000..76b1f0c
 --- /dev/null
 +++ b/src/kernel/nv2a_d3d11.c
-@@ -0,0 +1,2179 @@
+@@ -0,0 +1,2193 @@
 +/*
 + * nv2a_d3d11.c - hardware rasteriser for the pushbuffer executor.
 + * See nv2a_gpu.h for what arrives here and why.
@@ -1904,7 +1904,21 @@ index 0000000..b2be058
 +    }
 +    ID3D11DeviceContext_PSSetShaderResources(G.ctx, 0, 4, none);
 +    ID3D11DeviceContext_OMSetRenderTargets(G.ctx, 0, NULL, dst->dsv);
-+    vp.TopLeftX = 0; vp.TopLeftY = 0; vp.Width = (float)dst->w; vp.Height = (float)dst->h;
++    /* The source is not stretched over the target: a surface is as wide as
++     * its pitch (1024 for the 960 pixels this title draws), so the two do not
++     * share an aspect, and a stretched copy put every edge up to 6% of the
++     * width from where it is. The target's pixels are a whole number of the
++     * source's instead -- two each way for a half-size layer -- which the
++     * viewport says: it is the size the whole source has at that ratio, and
++     * the target cuts it off. */
++    {
++        uint32_t cw = d->clip_w ? d->clip_w : s->w, ch = d->clip_h ? d->clip_h : s->h;
++        uint32_t rx = (src->w / s->sc + cw / 2) / cw, ry = (src->h / s->sc + ch / 2) / ch;
++        if (rx < 1) rx = 1;
++        if (ry < 1) ry = 1;
++        vp.Width = (float)src->w / (float)rx; vp.Height = (float)src->h / (float)ry;
++    }
++    vp.TopLeftX = 0; vp.TopLeftY = 0;
 +    vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
 +    ID3D11DeviceContext_RSSetViewports(G.ctx, 1, &vp);
 +    ID3D11DeviceContext_OMSetDepthStencilState(G.ctx, ds, 0);
