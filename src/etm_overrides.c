@@ -114,7 +114,7 @@ void sub_002837B4(void)
 /* ?? Recomp settings (host menu, src/video/recomp_menu.h) ??????????????????? */
 
 /* recomp_menu.h, restated: it cannot be included here either. */
-typedef struct { int scale, widescreen, fullscreen, hdr, paper_nits, peak_nits, skip_intro, fps_cap; } RecompSettings;
+typedef struct { int scale, widescreen, fullscreen, hdr, paper_nits, peak_nits, skip_intro, fps_cap, language; } RecompSettings;
 const RecompSettings *recomp_settings(void);
 void recomp_menu_open(void);
 int  recomp_menu_active(void);
@@ -402,6 +402,134 @@ done:
     POP32(esp, edi);
     POP32(esp, esi);
     esp += 8;
+}
+
+/* ── Controller requests ───────────────────────────────────────────────────── */
+
+/* The controller library's wait for a control request it has just sent (the
+ * capability and report requests XInputOpen makes): KeWaitForSingleObject on
+ * the request's event with a 50 ms deadline, and on a timeout it cancels the
+ * request (sub_0031AB52) and waits for the cancel instead.
+ *
+ * A console's pad answers in a few milliseconds, so there the deadline only
+ * ever passes for a pad that has gone. Here the pad is a model serviced by a
+ * host thread on a 20 ms tick, with the interrupt and its DPC delivered on
+ * other threads after that; a busy computer stretches one request past 50 ms
+ * now and then. The cancel then runs against a request that is completing at
+ * the same moment, which the driver does not survive: it either leaves the
+ * endpoint paused for good, with XInputOpen waiting on it (a black screen at
+ * start-up, one start in five on a loaded machine), or walks freed transfer
+ * descriptors and crashes.
+ *
+ * The pad model always answers, so the deadline is made one that host
+ * scheduling cannot miss. This is the recompiled function with that one
+ * constant changed. */
+void sub_0031A1E5(void)
+{
+    uint32_t ebp = 0;
+    ebp = g_ebp;  /* prologue saves caller's frame */
+    int _flags = 0; /* fallback flag var */
+    uint32_t _fa = 0, _fb = 0;
+    int32_t _fas = 0, _fbs = 0;
+    (void)_fa; (void)_fb; (void)_fas; (void)_fbs;
+
+loc_0031A1E5: ;
+    PUSH32(esp, ebp);
+    ebp = esp;
+    g_ebp = ebp; /* publish frame for frameless callees */
+    g_seh_ebp = ebp;
+    _fb = (uint32_t)(0xC) & 0xFFFFFFFFu; _fbs = (int32_t)(int32_t)(_fb); /* sub source, before the write */
+    esp = esp - 0xC;
+    _fa = (uint32_t)(esp) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* sub result */
+    MEM32(ebp + -8) = MEM32(ebp + -8) | 0xFFFFFFFFu;
+    _fa = (uint32_t)(MEM32(ebp + -8)) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* or result */
+    PUSH32(esp, ebx);
+    PUSH32(esp, esi);
+    esi = MEM32(0x31F4EC);
+    { uint32_t _icall_esp = g_esp;
+    PUSH32(esp, edi);
+    eax = ebp + -12;
+    PUSH32(esp, eax);
+    edi = 0; /* xor self */
+    _fa = (uint32_t)(edi) & 0xFFFFFFFFu; _fas = (int32_t)(int32_t)(_fa); /* xor result */
+    PUSH32(esp, edi);
+    PUSH32(esp, edi);
+    PUSH32(esp, edi);
+    PUSH32(esp, MEM32(ebp + 8));
+    ebx = edx;
+    MEM32(ebp + -4) = ecx;
+    MEM32(ebp + -12) = 0xEE1E5D00u;      /* -30 s; the original: 0xFFF85EE0, -50 ms */
+    g_ebp = ebp; g_seh_ebp = ebp; { uint32_t _icall_target = esi; PUSH32(esp, 0x0031A212u); RECOMP_ICALL_SAFE_AT(_icall_target, _icall_esp, 0x0031A210u); } /* indirect call */
+    }
+
+loc_0031A212: ;
+    _fa = (uint32_t)(eax) & 0xFFFFFFFFu; _fb = (uint32_t)(0x102) & 0xFFFFFFFFu;
+    _fas = (int32_t)(int32_t)(_fa); _fbs = (int32_t)(int32_t)(_fb); /* cmp eax, 0x102 (32-bit) */
+    if (CMP_NE(_fa, _fb)) goto loc_0031A22B; /* jne: not equal / not zero */
+
+loc_0031A219: ;
+    ecx = MEM32(ebp + -4);
+    PUSH32(esp, ebx);
+    g_ebp = ebp; /* frame stays current across calls */
+    g_seh_ebp = ebp;
+    PUSH32(esp, 0x0031A222u); RECOMP_ABI_CALL(0x0031AB52u, sub_0031AB52); /* call 0x0031AB52 */
+
+loc_0031A222: ;
+    { uint32_t _icall_esp = g_esp;
+    PUSH32(esp, edi);
+    PUSH32(esp, edi);
+    PUSH32(esp, edi);
+    PUSH32(esp, edi);
+    PUSH32(esp, MEM32(ebp + 8));
+    g_ebp = ebp; g_seh_ebp = ebp; { uint32_t _icall_target = esi; PUSH32(esp, 0x0031A22Bu); RECOMP_ICALL_SAFE_AT(_icall_target, _icall_esp, 0x0031A229u); } /* indirect call */
+    }
+
+loc_0031A22B: ;
+    POP32(esp, edi);
+    POP32(esp, esi);
+    POP32(esp, ebx);
+    esp = ebp;
+    POP32(esp, ebp); /* leave */
+    g_ebp = ebp; g_seh_ebp = ebp; esp += 8; return; /* ret 4 */
+
+}
+
+/* The game's language, set once while it starts. cdecl, no arguments.
+ *
+ * The disc has text for ten languages (Text\TX<letter>*.bin, chosen by the
+ * number at GAME_LANGUAGE), but this function in the USA build asks the
+ * console for its language (XGetLanguage, sub_0027EB7C) and then stores
+ * English whatever the answer. Here the answer is used: the console's
+ * language is the Recomp menu's (recomp_xbox_language), as the dashboard's
+ * was on the console. The same number goes into the block the Options
+ * screen restores its defaults from, so that does not put English back.
+ *
+ * Voices and movies are English on this disc; the text, menus and subtitles
+ * change. */
+#define GAME_LANGUAGE         0x00376FD8u
+#define GAME_LANGUAGE_DEFAULT 0x00339BE0u
+int recomp_xbox_language(void);
+
+void sub_0020D390(void)
+{
+    /* The game's numbers (the table at 0x00148384): 0 English, 1 French,
+     * 2 Spanish, 3 German, 4 Italian, 5 Japanese, 6 Korean, 7 Chinese
+     * (Traditional), 8 Chinese (Simplified), 9 Portuguese (Brazil). Indexed
+     * by the console's: 1 English, 2 Japanese, 3 German, 4 French,
+     * 5 Spanish, 6 Italian, 7 Korean, 8 Chinese, 9 Portuguese.
+     *
+     * Chinese is the Traditional set, as the console's own Chinese was: the
+     * disc's Simplified text is there, but its menu font lacks many of the
+     * characters and they draw as blanks. */
+    static const uint8_t game_of_xbox[10] = { 0, 0, 5, 3, 1, 2, 4, 6, 7, 9 };
+    int x = recomp_xbox_language();
+    uint32_t lang = x >= 0 && x < 10 ? game_of_xbox[x] : 0;
+
+    PUSH32(esp, 0x0020D395u);
+    sub_0027EB7C();
+    MEM32(GAME_LANGUAGE) = lang;
+    MEM32(GAME_LANGUAGE_DEFAULT) = lang;
+    esp += 4;
 }
 
 /* IsWidescreen: the dashboard's setting on the console, the Recomp menu's

@@ -413,6 +413,24 @@ index 79a2715..8a39815 100644
      }
      }
  }
+diff --git a/src/kernel/kernel_xbox.c b/src/kernel/kernel_xbox.c
+index c2aece7..0ada271 100644
+--- a/src/kernel/kernel_xbox.c
++++ b/src/kernel/kernel_xbox.c
+@@ -225,9 +225,11 @@ NTSTATUS __stdcall xbox_ExQueryNonVolatileSetting(
+ 
+     switch (ValueIndex) {
+     case XC_LANGUAGE:
+-        /* English = 1 */
++        /* The Recomp menu's language (video/recomp_menu.h): 1 English,
++         * 4 French, 5 Spanish, 8 Chinese, 9 Portuguese. */
+         if (ValueLength >= sizeof(ULONG)) {
+-            *(PULONG)Value = 1;
++            extern int recomp_xbox_language(void);
++            *(PULONG)Value = (ULONG)recomp_xbox_language();
+             if (Type) *Type = 4; /* REG_DWORD */
+             if (ResultLength) *ResultLength = sizeof(ULONG);
+         }
 diff --git a/src/kernel/nv2a_d3d11.c b/src/kernel/nv2a_d3d11.c
 new file mode 100644
 index 0000000..fd0417f
@@ -4643,10 +4661,10 @@ index b9b8c3e..7db4aa7 100644
                  SDL_UpdateTexture(tex, NULL, px, (int)pitch);
 diff --git a/src/video/recomp_menu.c b/src/video/recomp_menu.c
 new file mode 100644
-index 0000000..146b8bc
+index 0000000..20e1f71
 --- /dev/null
 +++ b/src/video/recomp_menu.c
-@@ -0,0 +1,572 @@
+@@ -0,0 +1,701 @@
 +/*
 + * recomp_menu.c - host settings and their menu. See recomp_menu.h.
 + */
@@ -4656,9 +4674,78 @@ index 0000000..146b8bc
 +#include <stdlib.h>
 +#include <string.h>
 +
++/* ---- language: the same on every host ------------------------------------ */
++
++static const struct { const char *code, *name; int xbox; } k_langs[RECOMP_LANG_COUNT] = {
++    { "en", "English",    1 }, { "zh", "Chinese",    8 }, { "hi", "Hindi",   0 },
++    { "es", "Spanish",    5 }, { "fr", "French",     4 }, { "ar", "Arabic",  0 },
++    { "bn", "Bengali",    0 }, { "pt", "Portuguese", 9 }, { "ru", "Russian", 0 },
++    { "ur", "Urdu",       0 },
++};
++
++/* A language from the start of a code or locale name: "es", "es_MX.UTF-8",
++ * "pt-BR". -1 if it is none of the ten. */
++static int lang_from_code(const char *s)
++{
++    int i;
++
++    if (!s)
++        return -1;
++    while (*s == ' ' || *s == '\t')
++        s++;
++    for (i = 0; i < RECOMP_LANG_COUNT; i++) {
++        const char *c = k_langs[i].code;
++        if ((s[0] | 0x20) == c[0] && (s[1] | 0x20) == c[1]
++            && !((s[2] | 0x20) >= 'a' && (s[2] | 0x20) <= 'z'))
++            return i;
++    }
++    return -1;
++}
++
++static int lang_detect(void);          /* the computer's language, else English */
++
++/* RECOMP_LANGUAGE for this run, else what was loaded. */
++static int lang_effective(int saved)
++{
++    int e = lang_from_code(getenv("RECOMP_LANGUAGE"));
++
++    if (e >= 0)
++        return e;
++    return saved >= 0 && saved < RECOMP_LANG_COUNT ? saved : RECOMP_LANG_ENGLISH;
++}
++
++int recomp_language_supported(int lang)
++{
++    return lang >= 0 && lang < RECOMP_LANG_COUNT && k_langs[lang].xbox != 0;
++}
++
++int recomp_xbox_language(void)
++{
++    int l = lang_effective(recomp_settings()->language);
++
++    return k_langs[l].xbox ? k_langs[l].xbox : 1;
++}
++
 +#ifdef _WIN32
 +#define WIN32_LEAN_AND_MEAN
 +#include <windows.h>
++
++static int lang_detect(void)
++{
++    /* Primary language of the user's display language. */
++    switch (GetUserDefaultUILanguage() & 0x3FF) {
++    case 0x04: return RECOMP_LANG_CHINESE;
++    case 0x39: return RECOMP_LANG_HINDI;
++    case 0x0A: return RECOMP_LANG_SPANISH;
++    case 0x0C: return RECOMP_LANG_FRENCH;
++    case 0x01: return RECOMP_LANG_ARABIC;
++    case 0x45: return RECOMP_LANG_BENGALI;
++    case 0x16: return RECOMP_LANG_PORTUGUESE;
++    case 0x19: return RECOMP_LANG_RUSSIAN;
++    case 0x20: return RECOMP_LANG_URDU;
++    default:   return RECOMP_LANG_ENGLISH;
++    }
++}
 +
 +extern void nv2a_gpu_set_scale(uint32_t scale);
 +extern void nv2a_gpu_set_hdr(int on, float paper_nits, float peak_nits);
@@ -4667,15 +4754,16 @@ index 0000000..146b8bc
 +extern void xbox_FramebufferWindowRefit(void);
 +
 +/* What a fresh install starts with (no recomp.ini yet). */
-+#define SETTINGS_DEFAULT { 2, 0, 0, 0, 200, 1000, 1, 0 }
++#define SETTINGS_DEFAULT { 2, 0, 0, 0, 200, 1000, 1, 0, RECOMP_LANG_ENGLISH }
 +static RecompSettings s_set = SETTINGS_DEFAULT;
++static int s_boot_lang;             /* the language this run started with */
 +static volatile LONG s_loaded, s_active, s_rev = 1;
 +static volatile LONG s_sel, s_wait_release, s_swallow;
 +static void (*s_apply)(const RecompSettings *, int);
 +
 +static const int k_scales[] = { 1, 2, 3, 4, 6 };
 +#define N_SCALES ((int)(sizeof k_scales / sizeof k_scales[0]))
-+enum { IT_SCALE, IT_WIDE, IT_FULL, IT_HDR, IT_PAPER, IT_PEAK, IT_FPS, IT_SKIP, IT_DONE, IT_DEFAULT, IT_COUNT };
++enum { IT_SCALE, IT_WIDE, IT_FULL, IT_HDR, IT_PAPER, IT_PEAK, IT_FPS, IT_SKIP, IT_LANG, IT_DONE, IT_DEFAULT, IT_COUNT };
 +static const int k_caps[] = { 0, 30, 60, 120, -1 };   /* 0: the title's own; -1: none */
 +#define N_CAPS ((int)(sizeof k_caps / sizeof k_caps[0]))
 +#define PAPER_MIN 80
@@ -4721,11 +4809,14 @@ index 0000000..146b8bc
 +    return 0;
 +}
 +
++static void settings_save(void);
++
 +static void settings_load(void)
 +{
 +    WCHAR path[MAX_PATH + 16];
 +    char line[128];
 +    FILE *f;
++    int lang = -1;
 +
 +    if (InterlockedExchange(&s_loaded, 1))
 +        return;
@@ -4750,9 +4841,17 @@ index 0000000..146b8bc
 +                s_set.skip_intro = v != 0;
 +            else if (sscanf(line, "fps_cap = %d", &v) == 1 && (v == 0 || v == -1 || (v >= 20 && v <= 1000)))
 +                s_set.fps_cap = v;
++            else if (!strncmp(line, "language = ", 11) && lang_from_code(line + 11) >= 0)
++                lang = lang_from_code(line + 11);
 +        }
 +        fclose(f);
 +    }
++    /* No language chosen yet: a first start. Take the computer's and write
++     * it down, so that it is chosen once. */
++    s_set.language = lang >= 0 ? lang : lang_detect();
++    s_boot_lang = lang_effective(s_set.language);
++    if (lang < 0)
++        settings_save();
 +    nv2a_gpu_set_scale((uint32_t)s_set.scale);
 +    hdr_push();
 +}
@@ -4770,9 +4869,10 @@ index 0000000..146b8bc
 +               "resolution_scale = %d\nwidescreen = %d\nfullscreen = %d\n"
 +               "hdr = %d\nhdr_paper_white_nits = %d\nhdr_peak_nits = %d\n"
 +               "skip_intro_videos = %d\n"
-+               "; frame rate cap: 0 is the game's own limiter, -1 is none\nfps_cap = %d\n",
++               "; frame rate cap: 0 is the game's own limiter, -1 is none\nfps_cap = %d\n"
++               "; en zh hi es fr ar bn pt ru ur; used from the next start\nlanguage = %s\n",
 +            s_set.scale, s_set.widescreen, s_set.fullscreen, s_set.hdr, s_set.paper_nits,
-+            s_set.peak_nits, s_set.skip_intro, s_set.fps_cap);
++            s_set.peak_nits, s_set.skip_intro, s_set.fps_cap, k_langs[s_set.language].code);
 +    fclose(f);
 +}
 +
@@ -4828,6 +4928,7 @@ index 0000000..146b8bc
 +    static const RecompSettings def = SETTINGS_DEFAULT;
 +
 +    s_set = def;
++    s_set.language = lang_detect();     /* as a first start would choose */
 +    changed(RECOMP_SET_SCALE | RECOMP_SET_WIDESCREEN | RECOMP_SET_FULLSCREEN | RECOMP_SET_HDR);
 +}
 +
@@ -4906,6 +5007,10 @@ index 0000000..146b8bc
 +        break;
 +    case IT_SKIP:
 +        s_set.skip_intro = !s_set.skip_intro;
++        changed(0);
++        break;
++    case IT_LANG:
++        s_set.language = (s_set.language + dir + RECOMP_LANG_COUNT) % RECOMP_LANG_COUNT;
 +        changed(0);
 +        break;
 +    default:
@@ -5022,12 +5127,12 @@ index 0000000..146b8bc
 +    const COLORREF green = RGB(70, 230, 110), dim = RGB(150, 175, 155), dark = RGB(8, 60, 22);
 +    float k = (float)h / 480.0f;
 +    int pw = (int)(540 * k) < (int)w - 8 ? (int)(540 * k) : (int)w - 8, px = ((int)w - pw) / 2;
-+    int row = (int)(26 * k), y0 = (int)(126 * k), i;
++    int row = (int)(24 * k), y0 = (int)(122 * k), i;
 +    HFONT big, med, small;
 +    char val[64];
 +    static const char *names[IT_COUNT] = { "Resolution", "Widescreen", "Fullscreen", "HDR",
 +                                            "Paper White", "Peak Brightness", "Frame Rate Cap",
-+                                            "Skip Intro Videos",
++                                            "Skip Intro Videos", "Language",
 +                                            "Done", "Default" };
 +
 +    big = CreateFontA(-(int)(20 * k), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, 0, 0,
@@ -5054,9 +5159,9 @@ index 0000000..146b8bc
 +        COLORREF c = sel ? RGB(235, 255, 240) : dim;
 +
 +        if (sel) {
-+            bar(px + (int)(20 * k), y - (int)(2 * k), pw - (int)(40 * k), (int)(24 * k), RGB(10, 95, 35));
-+            bar(px + (int)(20 * k), y - (int)(2 * k), pw - (int)(40 * k), 1, green);
-+            bar(px + (int)(20 * k), y + (int)(22 * k), pw - (int)(40 * k), 1, green);
++            bar(px + (int)(20 * k), y - (int)(1 * k), pw - (int)(40 * k), (int)(22 * k), RGB(10, 95, 35));
++            bar(px + (int)(20 * k), y - (int)(1 * k), pw - (int)(40 * k), 1, green);
++            bar(px + (int)(20 * k), y + (int)(21 * k), pw - (int)(40 * k), 1, green);
 +        }
 +        if (i >= IT_DONE) {
 +            text(px, y, pw, names[i], c, med, DT_CENTER);
@@ -5107,6 +5212,11 @@ index 0000000..146b8bc
 +            snprintf(val, sizeof val, "%s%s%s", sel ? "<  " : "", s_set.skip_intro ? "On" : "Off",
 +                     sel ? "  >" : "");
 +            break;
++        case IT_LANG:
++            snprintf(val, sizeof val, "%s%s%s%s", sel ? "<  " : "", k_langs[s_set.language].name,
++                     recomp_language_supported(s_set.language) ? "" : " (n/a)",
++                     sel ? "  >" : "");
++            break;
 +        default:
 +            snprintf(val, sizeof val, "%s%s%s", sel ? "<  " : "", s_set.fullscreen ? "On" : "Off",
 +                     sel ? "  >" : "");
@@ -5114,8 +5224,17 @@ index 0000000..146b8bc
 +        }
 +        text(px, y, pw - (int)(58 * k), val, sel ? green : dim, med, DT_RIGHT);
 +    }
-+    text(px + (int)(10 * k), (int)(412 * k), pw,
-+         "Up/Down  Select        Left/Right  Change        B  Back", dim, small, DT_LEFT);
++    if (s_sel == IT_LANG || lang_effective(s_set.language) != s_boot_lang)
++        text(px + (int)(10 * k), (int)(412 * k), pw,
++             !recomp_language_supported(s_set.language)
++                 ? "This game has no text in that language: it will stay in English"
++                 : lang_effective(s_set.language) != s_boot_lang
++                     ? "The language changes the next time the game starts"
++                     : "The language of the game's text, where the game has it",
++             RGB(215, 235, 220), small, DT_LEFT);
++    else
++        text(px + (int)(10 * k), (int)(412 * k), pw,
++             "Up/Down  Select        Left/Right  Change        B  Back", dim, small, DT_LEFT);
 +    GdiFlush();
 +    DeleteObject(big); DeleteObject(med); DeleteObject(small);
 +}
@@ -5180,7 +5299,25 @@ index 0000000..146b8bc
 +/* No menu here yet, but the settings a title reads are still taken from
 + * recomp.ini (in RECOMP_INI_DIR, else the current directory), so they can be
 + * set by hand: the same file and names as on Windows. */
-+static RecompSettings s_set = { 2, 0, 0, 0, 200, 1000, 1, 0 };
++static RecompSettings s_set = { 2, 0, 0, 0, 200, 1000, 1, 0, RECOMP_LANG_ENGLISH };
++
++/* The first of LC_ALL, LC_MESSAGES and LANG that is set, as the C library
++ * reads them. */
++static int lang_detect(void)
++{
++    static const char *const vars[] = { "LC_ALL", "LC_MESSAGES", "LANG" };
++    int i;
++
++    for (i = 0; i < 3; i++) {
++        const char *e = getenv(vars[i]);
++        if (e && *e) {
++            int l = lang_from_code(e);
++            return l >= 0 ? l : RECOMP_LANG_ENGLISH;
++        }
++    }
++    return RECOMP_LANG_ENGLISH;
++}
++
 +const RecompSettings *recomp_settings(void)
 +{
 +    static int loaded;
@@ -5188,7 +5325,7 @@ index 0000000..146b8bc
 +        const char *dir = getenv("RECOMP_INI_DIR");
 +        char path[4096], line[128];
 +        FILE *f;
-+        int v;
++        int v, lang = -1;
 +
 +        snprintf(path, sizeof path, "%s%srecomp.ini", dir && *dir ? dir : "", dir && *dir ? "/" : "");
 +        f = fopen(path, "r");
@@ -5202,7 +5339,17 @@ index 0000000..146b8bc
 +                    s_set.skip_intro = v != 0;
 +                else if (sscanf(line, "fps_cap = %d", &v) == 1 && (v == 0 || v == -1 || (v >= 20 && v <= 1000)))
 +                    s_set.fps_cap = v;
++                else if (!strncmp(line, "language = ", 11) && lang_from_code(line + 11) >= 0)
++                    lang = lang_from_code(line + 11);
 +            }
++            fclose(f);
++        }
++        /* No language chosen yet: a first start. Take the computer's and
++         * add it to the file, so that it is chosen once. */
++        s_set.language = lang >= 0 ? lang : lang_detect();
++        if (lang < 0 && (f = fopen(path, "a")) != NULL) {
++            fprintf(f, "; en zh hi es fr ar bn pt ru ur; used from the next start\nlanguage = %s\n",
++                    k_langs[s_set.language].code);
 +            fclose(f);
 +        }
 +    }
@@ -5221,10 +5368,10 @@ index 0000000..146b8bc
 +#endif
 diff --git a/src/video/recomp_menu.h b/src/video/recomp_menu.h
 new file mode 100644
-index 0000000..a2cdaaf
+index 0000000..a9b4bb8
 --- /dev/null
 +++ b/src/video/recomp_menu.h
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,75 @@
 +/*
 + * recomp_menu.h - the host's own settings and the menu that edits them.
 + *
@@ -5249,7 +5396,30 @@ index 0000000..a2cdaaf
 +    int skip_intro;     /* a title that can skips its start-up videos */
 +    int fps_cap;        /* for a title that can: 0 its own frame limiter, -1 none,
 +                         * otherwise frames per second */
++    int language;       /* RECOMP_LANG_*: the console's language setting */
 +} RecompSettings;
++
++/* The console had a language setting in its dashboard, and a title read it
++ * (XC_LANGUAGE) to choose its own. Here it is a row of the menu: the ten most
++ * spoken languages. The console knew English, Chinese, Spanish, French and
++ * Portuguese among them; the other five have no console code, so a title
++ * reads English for them -- they are placeholders until a title has more.
++ *
++ * recomp.ini keeps it as `language = <code>`. With no such line -- a first
++ * start -- the computer's own language is taken and written there, so it is
++ * chosen once and afterwards only the player changes it. RECOMP_LANGUAGE=<code>
++ * overrides it for one run. A title reads its text when it starts, so a
++ * change shows the next time it does. */
++enum { RECOMP_LANG_ENGLISH, RECOMP_LANG_CHINESE, RECOMP_LANG_HINDI, RECOMP_LANG_SPANISH,
++       RECOMP_LANG_FRENCH, RECOMP_LANG_ARABIC, RECOMP_LANG_BENGALI, RECOMP_LANG_PORTUGUESE,
++       RECOMP_LANG_RUSSIAN, RECOMP_LANG_URDU, RECOMP_LANG_COUNT };
++
++/* The setting as the console's XC_LANGUAGE value: 1 English, 4 French,
++ * 5 Spanish, 8 Chinese, 9 Portuguese; 1 for a language the console lacked. */
++int recomp_xbox_language(void);
++
++/* 1 if the console had this language (so a title may have text for it). */
++int recomp_language_supported(int lang);
 +
 +enum { RECOMP_SET_SCALE = 1, RECOMP_SET_WIDESCREEN = 2, RECOMP_SET_FULLSCREEN = 4,
 +       RECOMP_SET_HDR = 8 };

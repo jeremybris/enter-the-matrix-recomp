@@ -17,7 +17,7 @@ copy of the game (USA, Rev 1) and generate the code from it yourself.
 |---|---|
 | `src/main.c` | Entry point: loads the XBE, sets the runtime options this game needs |
 | `src/main_posix.c`, `src/launcher_support_posix.c`, `build-linux.sh` | The same for Linux: entry point, `--game`/`--data`/`--prepare`, and the build script |
-| `src/etm_overrides.c` | Hand-written replacements for a few recompiled functions (D3D fence wait, disc check, Recomp menu row, intro videos, frame-rate cap) |
+| `src/etm_overrides.c` | Hand-written replacements for a few recompiled functions (D3D fence wait, disc check, Recomp menu row, intro videos, language, frame-rate cap) |
 | `src/launcher_support.c` | `--game`, `--data`, `--prepare`: finds or unpacks the player's copy and keeps saves, settings and logs in the data folder |
 | `recomplauncher.json`, `package.ps1` | RecompLauncher manifest and the script that packs a release zip |
 | `src/recomp_manual.c` | Functions the recompiler does not find on its own |
@@ -89,6 +89,24 @@ Run `build\etm.exe` with the game files in a `game` folder beside the working
 directory (`run.ps1` makes that link for you). Settings are kept in
 `recomp.ini` next to the executable.
 
+### Language
+
+On the console the game took its language from the dashboard's setting. Here
+that setting is the **Language** row of the Recomp menu (Options > Recomp, or
+F1), with the ten most spoken languages:
+
+| Language | In this game |
+|---|---|
+| English, Chinese (Traditional), Spanish, French, Portuguese (Brazil) | Menus, text and subtitles |
+| Hindi, Arabic, Bengali, Russian, Urdu | Placeholders: the disc has no text for them, so the game stays in English |
+
+Voices and movies are English whatever the choice. The first time the game
+starts it takes the language of your computer and writes it to `recomp.ini`
+(`language = es`); after that only you change it. The game reads its text
+when it starts, so a change shows the next time you start it. The codes are
+`en zh hi es fr ar bn pt ru ur`; `RECOMP_LANGUAGE=fr` picks one for a single
+run without saving it.
+
 Or point it at your copy:
 
 ```powershell
@@ -113,7 +131,8 @@ always was.
 On Linux the program is `build/etm` and takes the same three options
 (`./etm --game ~/dumps/EnterTheMatrix`). File names in the game folder may be
 in any letter case. There is no Recomp menu there; edit `recomp.ini` by hand
-(`widescreen`, `fullscreen`, `skip_intro_videos`, `fps_cap`).
+(`widescreen`, `fullscreen`, `skip_intro_videos`, `fps_cap`, `language`). The
+first start takes the language from `LC_ALL`, `LC_MESSAGES` or `LANG`.
 
 ## Controls
 
