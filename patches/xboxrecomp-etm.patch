@@ -433,10 +433,10 @@ index c2aece7..0ada271 100644
          }
 diff --git a/src/kernel/nv2a_d3d11.c b/src/kernel/nv2a_d3d11.c
 new file mode 100644
-index 0000000..fd0417f
+index 0000000..b2be058
 --- /dev/null
 +++ b/src/kernel/nv2a_d3d11.c
-@@ -0,0 +1,2056 @@
+@@ -0,0 +1,2179 @@
 +/*
 + * nv2a_d3d11.c - hardware rasteriser for the pushbuffer executor.
 + * See nv2a_gpu.h for what arrives here and why.
@@ -493,8 +493,10 @@ index 0000000..fd0417f
 +
 +typedef struct {
 +    uint32_t addr, w, h;
++    uint32_t frame;                     /* last frame it was asked for */
 +    ID3D11Texture2D *tex;
 +    ID3D11DepthStencilView *dsv;
++    ID3D11ShaderResourceView *srv;      /* for depth_copy */
 +} Depth;
 +
 +typedef struct {
@@ -909,31 +911,47 @@ index 0000000..fd0417f
 +static Depth *depth_get(uint32_t addr, uint32_t w, uint32_t h)
 +{
 +    D3D11_TEXTURE2D_DESC td;
++    D3D11_DEPTH_STENCIL_VIEW_DESC dv;
++    D3D11_SHADER_RESOURCE_VIEW_DESC sv;
 +    Depth *z;
 +    int i;
 +
 +    for (i = 0; i < G.ndepth; i++)
-+        if (G.depth[i].tex && G.depth[i].addr == addr && G.depth[i].w == w && G.depth[i].h == h)
++        if (G.depth[i].tex && G.depth[i].addr == addr && G.depth[i].w == w && G.depth[i].h == h) {
++            G.depth[i].frame = G.frame;
 +            return &G.depth[i];
++        }
 +    if (G.ndepth < MAX_DEPTH)
 +        z = &G.depth[G.ndepth++];
 +    else {
 +        z = &G.depth[0];
-+        ID3D11DepthStencilView_Release(z->dsv);
-+        ID3D11Texture2D_Release(z->tex);
++        if (z->srv) ID3D11ShaderResourceView_Release(z->srv);
++        if (z->dsv) ID3D11DepthStencilView_Release(z->dsv);
++        if (z->tex) ID3D11Texture2D_Release(z->tex);
 +    }
 +    memset(z, 0, sizeof *z);
 +    memset(&td, 0, sizeof td);
 +    td.Width = w; td.Height = h; td.MipLevels = 1; td.ArraySize = 1;
-+    td.Format = DXGI_FORMAT_D24_UNORM_S8_UINT; td.SampleDesc.Count = 1;
-+    td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_DEPTH_STENCIL;
++    /* Typeless, so depth_copy can read it as a texture. */
++    td.Format = DXGI_FORMAT_R24G8_TYPELESS; td.SampleDesc.Count = 1;
++    td.Usage = D3D11_USAGE_DEFAULT;
++    td.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
++    memset(&dv, 0, sizeof dv);
++    dv.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
++    dv.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
++    memset(&sv, 0, sizeof sv);
++    sv.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
++    sv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
++    sv.Texture2D.MipLevels = 1;
 +    if (FAILED(ID3D11Device_CreateTexture2D(G.dev, &td, NULL, &z->tex))
-+        || FAILED(ID3D11Device_CreateDepthStencilView(G.dev, (ID3D11Resource *)z->tex, NULL, &z->dsv))) {
++        || FAILED(ID3D11Device_CreateDepthStencilView(G.dev, (ID3D11Resource *)z->tex, &dv, &z->dsv))
++        || FAILED(ID3D11Device_CreateShaderResourceView(G.dev, (ID3D11Resource *)z->tex, &sv, &z->srv))) {
++        if (z->dsv) ID3D11DepthStencilView_Release(z->dsv);
 +        if (z->tex) ID3D11Texture2D_Release(z->tex);
 +        memset(z, 0, sizeof *z);
 +        return NULL;
 +    }
-+    z->addr = addr; z->w = w; z->h = h;
++    z->addr = addr; z->w = w; z->h = h; z->frame = G.frame;
 +    ID3D11DeviceContext_ClearDepthStencilView(G.ctx, z->dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL,
 +                                              1.0f, 0);
 +    return z;
@@ -1610,11 +1628,114 @@ index 0000000..fd0417f
 +        ID3D11DeviceContext_VSSetShader(G.ctx, G.vs, NULL, 0);
 +}
 +
++/* A depth buffer copied through the colour path.
++ *
++ * A title that draws its translucent effects into a half-size buffer needs a
++ * half-size depth buffer to test them against, and the console has no depth
++ * resolve: it binds the main depth buffer as a texture, draws one quad of it
++ * into a colour surface, and then binds that surface as the depth buffer
++ * (Enter the Matrix does this every frame for its particle layer, which it
++ * then adds over the scene). Here a depth buffer and a colour surface at the
++ * same guest address are separate host textures, so the copy landed in a
++ * colour texture nobody read and the half-size depth buffer stayed cleared:
++ * everything in that layer passed its depth test and showed through walls.
++ *
++ * So a draw without depth test whose stage-0 texture is a depth buffer in use
++ * this frame is done as what it means: the source depth written to the depth
++ * buffer at the target's address, one sample per pixel. Returns 1 when the
++ * draw was that, and done. */
++static int depth_copy(const Nv2aGpuDraw *d)
++{
++    static const char vs_src[] =
++        "struct O { float2 uv : TEXCOORD0; float4 pos : SV_Position; };\n"
++        "O main(uint id : SV_VertexID) {\n"
++        "  O o; float2 p = float2(id == 1 ? 3.0 : -1.0, id == 2 ? -3.0 : 1.0);\n"
++        "  o.pos = float4(p, 0.0, 1.0); o.uv = float2(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5);\n"
++        "  return o; }\n";
++    static const char ps_src[] =
++        "Texture2D<float> t : register(t0);\n"
++        "float main(float2 uv : TEXCOORD0) : SV_Depth {\n"
++        "  uint w, h; t.GetDimensions(w, h);\n"
++        "  return t.Load(int3(int2(uv * float2(w, h)), 0)); }\n";
++    static ID3D11VertexShader *vs;
++    static ID3D11PixelShader *ps;
++    static ID3D11DepthStencilState *ds;
++    static ID3D11RasterizerState *rs;
++    static int state;                   /* 0 untried, 1 ready, -1 failed */
++    static ID3D11ShaderResourceView *none[4];
++    Depth *src = NULL, *dst;
++    D3D11_VIEWPORT vp;
++    Surf *s;
++    int i;
++
++    if (d->depth_test || !d->tex[0].valid || state < 0)
++        return 0;
++    for (i = 0; i < G.ndepth; i++)
++        if (G.depth[i].tex && G.depth[i].addr == d->tex[0].offset
++            && G.frame - G.depth[i].frame <= 1 && (!src || G.depth[i].frame > src->frame))
++            src = &G.depth[i];
++    if (!src || d->color_addr == src->addr)
++        return 0;
++    if (!state) {
++        ID3DBlob *vb = compile(vs_src, "vs_4_0"), *pb = compile(ps_src, "ps_4_0");
++        D3D11_DEPTH_STENCIL_DESC dd;
++        D3D11_RASTERIZER_DESC rd;
++
++        state = -1;
++        if (vb && pb
++            && SUCCEEDED(ID3D11Device_CreateVertexShader(G.dev, ID3D10Blob_GetBufferPointer(vb),
++                                                         ID3D10Blob_GetBufferSize(vb), NULL, &vs))
++            && SUCCEEDED(ID3D11Device_CreatePixelShader(G.dev, ID3D10Blob_GetBufferPointer(pb),
++                                                        ID3D10Blob_GetBufferSize(pb), NULL, &ps))) {
++            memset(&dd, 0, sizeof dd);
++            dd.DepthEnable = TRUE;
++            dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
++            dd.DepthFunc = D3D11_COMPARISON_ALWAYS;
++            memset(&rd, 0, sizeof rd);
++            rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE;
++            if (SUCCEEDED(ID3D11Device_CreateDepthStencilState(G.dev, &dd, &ds))
++                && SUCCEEDED(ID3D11Device_CreateRasterizerState(G.dev, &rd, &rs)))
++                state = 1;
++        }
++        if (vb) ID3D10Blob_Release(vb);
++        if (pb) ID3D10Blob_Release(pb);
++        if (state < 0)
++            return 0;
++    }
++    s = surf_get(d);
++    if (!s)
++        return 0;
++    {
++        uint32_t src_addr = src->addr;
++        dst = depth_get(d->color_addr, s->w * s->sc, s->h * s->sc);
++        /* A full table gives the new buffer the first slot. */
++        if (!dst || dst == src || src->addr != src_addr || !src->srv)
++            return 0;
++    }
++    ID3D11DeviceContext_PSSetShaderResources(G.ctx, 0, 4, none);
++    ID3D11DeviceContext_OMSetRenderTargets(G.ctx, 0, NULL, dst->dsv);
++    vp.TopLeftX = 0; vp.TopLeftY = 0; vp.Width = (float)dst->w; vp.Height = (float)dst->h;
++    vp.MinDepth = 0.0f; vp.MaxDepth = 1.0f;
++    ID3D11DeviceContext_RSSetViewports(G.ctx, 1, &vp);
++    ID3D11DeviceContext_OMSetDepthStencilState(G.ctx, ds, 0);
++    ID3D11DeviceContext_RSSetState(G.ctx, rs);
++    ID3D11DeviceContext_IASetInputLayout(G.ctx, NULL);
++    ID3D11DeviceContext_VSSetShader(G.ctx, vs, NULL, 0);
++    ID3D11DeviceContext_PSSetShader(G.ctx, ps, NULL, 0);
++    ID3D11DeviceContext_PSSetShaderResources(G.ctx, 0, 1, &src->srv);
++    ID3D11DeviceContext_Draw(G.ctx, 3, 0);
++    ID3D11DeviceContext_PSSetShaderResources(G.ctx, 0, 4, none);
++    G.pipe = 0;                         /* the next draw sets its own up again */
++    return 1;
++}
++
 +void nv2a_gpu_draw(const Nv2aGpuDraw *d, const Nv2aGpuVertex *v, uint32_t n)
 +{
 +    Surf *s;
 +
 +    if (!nv2a_gpu_enabled() || n < 3)
++        return;
++    if (depth_copy(d))
 +        return;
 +    s = draw_setup(d);
 +    if (!s)
@@ -2237,6 +2358,8 @@ index 0000000..fd0417f
 +    if (!nv2a_gpu_vs_ready(v) || nidx < 3 || !nverts)
 +        return;
 +    if (nverts > VB2_BYTES / VS_IN_BYTES || nidx > IB2_COUNT)
++        return;
++    if (depth_copy(d))
 +        return;
 +    vs = vs2_get(v);
 +    s = draw_setup(d);
