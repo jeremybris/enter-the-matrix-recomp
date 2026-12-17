@@ -125,8 +125,14 @@ etm.exe --data "D:\etm-data"
 | `--prepare` | Only check the copy and unpack a disc image into the data folder, printing progress, then exit. No window |
 
 With `--data`, saves are in `<data>\saves`, settings in `<data>\recomp.ini`
-and the log in `<data>\logs\etm.log`. Without it, everything stays where it
-always was.
+and the log in `<data>\logs\etm.log`.
+
+Without `--data`, everything the game saves is in a `saves` folder beside the
+program (`saves\UDATA\49470022` holds the saved games), so copying the
+program's folder takes the saves with it. Earlier versions kept them in
+`%LOCALAPPDATA%\xboxrecomp`; on Windows the saved games found there are copied
+over on the first start and the originals are left alone. If the program's
+folder cannot be written, the old place is still used.
 
 On Linux the program is `build/etm` and takes the same three options
 (`./etm --game ~/dumps/EnterTheMatrix`). File names in the game folder may be

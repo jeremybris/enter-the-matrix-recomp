@@ -562,6 +562,26 @@ static void open_log(void)
         return;
 }
 
+/* Started without --data: everything the game saves goes in a "saves" folder
+ * beside the program, when that folder can be written; otherwise the runtime
+ * keeps its own place ($XDG_DATA_HOME/xboxrecomp). */
+static void saves_beside_program(char *save_dir, size_t save_cap)
+{
+    char exe[PATH_CAP], dir[PATH_CAP], *slash;
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+
+    if (n <= 0)
+        return;
+    exe[n] = 0;
+    if ((slash = strrchr(exe, '/')) == NULL || slash == exe)
+        return;
+    *slash = 0;
+    join(dir, exe, "saves");
+    mkdir(dir, 0755);
+    if (access(dir, W_OK | X_OK) == 0)
+        snprintf(save_dir, save_cap, "%s", dir);
+}
+
 int etm_launcher_setup_args(int argc, char **argv, char *game_dir, size_t game_cap,
                             char *save_dir, size_t save_cap)
 {
@@ -585,8 +605,11 @@ int etm_launcher_setup_args(int argc, char **argv, char *game_dir, size_t game_c
             snprintf(s_data, sizeof s_data, "%s", argv[++i]);
     }
 
-    if (!s_prepare && !s_game[0] && !s_data[0])
-        return -1;                      /* started the old way: nothing changes */
+    if (!s_prepare && !s_game[0] && !s_data[0]) {
+        if (!getenv("RECOMP_SAVE_DIR"))
+            saves_beside_program(save_dir, save_cap);
+        return -1;                      /* started the old way */
+    }
 
     if (s_data[0])
         make_dirs(s_data);
@@ -640,6 +663,8 @@ int etm_launcher_setup_args(int argc, char **argv, char *game_dir, size_t game_c
         if (chdir(s_data))
             fprintf(stderr, "Could not enter %s: %s\n", s_data, strerror(errno));
         open_log();
+    } else if (!getenv("RECOMP_SAVE_DIR")) {
+        saves_beside_program(save_dir, save_cap);
     }
     return -1;
 }

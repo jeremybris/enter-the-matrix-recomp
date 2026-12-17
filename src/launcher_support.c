@@ -510,6 +510,65 @@ static void open_log(void)
     _wfreopen(a, L"a", stdout);
 }
 
+/* Started without --data: everything the game saves goes in a "saves" folder
+ * beside the program, so a copy of the folder is a copy of the game with its
+ * saves. It used to go to %LOCALAPPDATA%\xboxrecomp, shared with every other
+ * xboxrecomp port; this game's saved games found there are copied over the
+ * first time, and the originals are left where they were.
+ *
+ * If the program's folder cannot be written (Program Files), save_dir stays
+ * empty and the runtime keeps its old place. */
+#define ETM_TITLE_ID L"49470022"
+
+static void copy_old_saves(const WCHAR *saves, const WCHAR *kind)
+{
+    WCHAR base[MAX_PATH], from[MAX_PATH + 2], to[MAX_PATH + 2], dir[MAX_PATH];
+    SHFILEOPSTRUCTW op;
+
+    if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL, 0, base)))
+        return;
+    memset(from, 0, sizeof from);
+    memset(to, 0, sizeof to);           /* both lists end with two NULs */
+    if (swprintf_s(from, MAX_PATH, L"%s\\xboxrecomp\\%s\\" ETM_TITLE_ID, base, kind) < 0
+        || swprintf_s(to, MAX_PATH, L"%s\\%s\\" ETM_TITLE_ID, saves, kind) < 0)
+        return;
+    if (GetFileAttributesW(from) == INVALID_FILE_ATTRIBUTES
+        || GetFileAttributesW(to) != INVALID_FILE_ATTRIBUTES)
+        return;                         /* nothing to bring, or already here */
+    join(dir, saves, kind);
+    CreateDirectoryW(dir, NULL);
+    memset(&op, 0, sizeof op);
+    op.wFunc = FO_COPY;
+    op.pFrom = from;
+    op.pTo = to;
+    op.fFlags = FOF_NO_UI | FOF_NOCONFIRMMKDIR;
+    SHFileOperationW(&op);
+}
+
+static void saves_beside_exe(char *save_dir, size_t save_cap)
+{
+    WCHAR exe[MAX_PATH], saves[MAX_PATH], probe[MAX_PATH], *slash;
+    DWORD n = GetModuleFileNameW(NULL, exe, MAX_PATH);
+    HANDLE h;
+
+    if (!n || n >= MAX_PATH || !(slash = wcsrchr(exe, L'\\')))
+        return;
+    *slash = 0;
+    if (wcslen(exe) + 40 >= MAX_PATH)
+        return;
+    join(saves, exe, L"saves");
+    CreateDirectoryW(saves, NULL);
+    join(probe, saves, L"write.tmp");
+    h = CreateFileW(probe, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                    FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return;
+    CloseHandle(h);
+    copy_old_saves(saves, L"UDATA");
+    copy_old_saves(saves, L"TDATA");
+    utf8(saves, save_dir, save_cap);
+}
+
 int etm_launcher_setup(char *game_dir, size_t game_cap, char *save_dir, size_t save_cap)
 {
     int argc = 0, i;
@@ -535,8 +594,11 @@ int etm_launcher_setup(char *game_dir, size_t game_cap, char *save_dir, size_t s
     if (argv)
         LocalFree(argv);
 
-    if (!s_prepare && !s_game[0] && !s_data[0])
-        return -1;                      /* started the old way: nothing changes */
+    if (!s_prepare && !s_game[0] && !s_data[0]) {
+        if (!getenv("RECOMP_SAVE_DIR"))
+            saves_beside_exe(save_dir, save_cap);
+        return -1;                      /* started the old way */
+    }
 
     /* Full paths, without a trailing separator. */
     {
@@ -605,6 +667,8 @@ int etm_launcher_setup(char *game_dir, size_t game_cap, char *save_dir, size_t s
         SetEnvironmentVariableW(L"RECOMP_INI_DIR", s_data);
         SetCurrentDirectoryW(s_data);
         open_log();
+    } else if (!getenv("RECOMP_SAVE_DIR")) {
+        saves_beside_exe(save_dir, save_cap);
     }
     return -1;
 }
