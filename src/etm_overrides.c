@@ -114,7 +114,7 @@ void sub_002837B4(void)
 /* ?? Recomp settings (host menu, src/video/recomp_menu.h) ??????????????????? */
 
 /* recomp_menu.h, restated: it cannot be included here either. */
-typedef struct { int scale, widescreen, fullscreen, hdr, paper_nits, peak_nits, skip_intro, fps_cap, language; } RecompSettings;
+typedef struct { int scale, widescreen, fullscreen, hdr, paper_nits, peak_nits, skip_intro, fps_cap, language, modern_controls; } RecompSettings;
 const RecompSettings *recomp_settings(void);
 void recomp_menu_open(void);
 int  recomp_menu_active(void);
@@ -190,6 +190,50 @@ ETM_WINAPI(void) ExitProcess(unsigned int code);
  * the program to close, so it does, the way closing the window does. Leaving
  * a level any other way (finishing it, say) happens with the menu down.
  * Called once a frame, from the frame limiter's wait below. */
+/* A kick in the controller when the player's gun fires.
+ *
+ * The game drives the rumble motors itself but not for a shot. A shot is seen
+ * the way the player sees it: the number of rounds in the weapon, the first
+ * number under the weapon's picture, going down. PLAYER_ACTOR points at the
+ * player's character; the weapon in hand is at +0x3E8 of that and its rounds
+ * at +0x60 of the weapon (sub_00105500, the firing code, counts them down
+ * there). A count that drops by a few with the same weapon in the same hands
+ * is a shot or a burst; anything else (a reload, a new weapon, a new level)
+ * only resets what is remembered. Checked once a frame. */
+#define PLAYER_ACTOR   0x00386808u
+#define ACTOR_WEAPON   0x3E8u
+#define WEAPON_ROUNDS  0x60u
+void xbox_InputRumblePulse(unsigned left, unsigned right, unsigned ms);
+
+static int guest_ptr_ok(uint32_t p)
+{
+    return p >= 0x00010000u && p < 0x03FFF000u && !(p & 3u);
+}
+
+static void shot_rumble(void)
+{
+    static uint32_t last_actor, last_weapon, last_rounds;
+    uint32_t actor = MEM32(PLAYER_ACTOR), weapon, rounds;
+
+    if (!guest_ptr_ok(actor)) {
+        last_weapon = 0;
+        return;
+    }
+    weapon = MEM32(actor + ACTOR_WEAPON);
+    if (!guest_ptr_ok(weapon)) {
+        last_weapon = 0;
+        return;
+    }
+    rounds = MEM32(weapon + WEAPON_ROUNDS);
+    if (actor == last_actor && weapon == last_weapon
+        && rounds < last_rounds && last_rounds - rounds <= 5u && last_rounds < 1000u) {
+        if (getenv("RECOMP_SHOT_LOG"))
+            fprintf(stderr, "[SHOT] rounds %u -> %u\n", last_rounds, rounds);
+        xbox_InputRumblePulse(0xC000u, 0x6000u, 130u);
+    }
+    last_actor = actor; last_weapon = weapon; last_rounds = rounds;
+}
+
 static void quit_check(void)
 {
     if (MEM32(GAME_MODE) == 2 && (MEM32(GAME_FLAGS) & (GF_PAUSED | GF_LEAVE)) == (GF_PAUSED | GF_LEAVE)) {
@@ -254,6 +298,7 @@ void sub_002F8D30(void)
     uint32_t interval;
 
     quit_check();
+    shot_rumble();
     if (cap == 0) {
         uint32_t dev = MEM32(D3D_DEVICE_PTR);
 

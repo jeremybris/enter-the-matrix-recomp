@@ -162,7 +162,7 @@ index d6f0042..524f6ba 100644
  
      /* ---- merge on top of whatever the host pad produced ---- */
 diff --git a/src/input/xinput_device.c b/src/input/xinput_device.c
-index 5175387..f10c739 100644
+index 5175387..d956e95 100644
 --- a/src/input/xinput_device.c
 +++ b/src/input/xinput_device.c
 @@ -13,6 +13,7 @@
@@ -173,7 +173,46 @@ index 5175387..f10c739 100644
  #include <stdlib.h>
  #include <string.h>
  
-@@ -62,6 +63,67 @@ static DWORD g_last_packet[XBOX_MAX_CONTROLLERS] = { 0 };
+@@ -48,6 +49,38 @@ static void keyboard_merge(XBOX_INPUT_STATE *pState)
+     pState->dwPacketNumber = kb.dwPacketNumber;
+ }
+ 
++/* "Modern Controls" (recomp_menu.h): on a controller, the right trigger and
++ * the left bumper (the Black button) change places and so do the two sticks'
++ * X axes. Applied to the pad alone, before the keyboard and mouse are merged
++ * in, so those keep their own layout. */
++int recomp_modern_controls(void);
++
++static void modern_controls_apply(XBOX_INPUT_STATE *pState)
++{
++    BYTE rt;
++    SHORT lx;
++
++    if (!recomp_modern_controls())
++        return;
++    rt = pState->Gamepad.bAnalogButtons[XBOX_BUTTON_RTRIGGER];
++    pState->Gamepad.bAnalogButtons[XBOX_BUTTON_RTRIGGER] =
++        pState->Gamepad.bAnalogButtons[XBOX_BUTTON_BLACK];
++    pState->Gamepad.bAnalogButtons[XBOX_BUTTON_BLACK] = rt;
++    lx = pState->Gamepad.sThumbLX;
++    pState->Gamepad.sThumbLX = pState->Gamepad.sThumbRX;
++    pState->Gamepad.sThumbRX = lx;
++}
++
++static int rumble_allowed(void)
++{
++    static int on = -1;
++    if (on < 0) {
++        const char *e = getenv("RECOMP_RUMBLE");
++        on = !(e && *e == '0');
++    }
++    return on;
++}
++
+ /* ======================================================================== */
+ #if defined(_WIN32)
+ /* ====================  XInput backend  ================================== */
+@@ -62,6 +95,109 @@ static DWORD g_last_packet[XBOX_MAX_CONTROLLERS] = { 0 };
  /* The keyboard on port 0 (RECOMP_KEYBOARD=1) comes from keyboard.c, shared
   * with the SDL backend; the GDI window in fb_present.c records the keys. */
  
@@ -188,6 +227,47 @@ index 5175387..f10c739 100644
 + *
 + * Asking about an empty slot is slow (Windows looks for a device each time),
 + * so an empty one is asked again only once a second. */
++static unsigned s_any_mask;             /* the slots xinput_any last found a pad in */
++
++/* Rumble: what the title last set per port, and the port's own pulse on
++ * port 0 over it. Port 0 is every controller (xinput_any), so its rumble
++ * goes to every one of them. */
++static XBOX_VIBRATION s_game_vib[XBOX_MAX_CONTROLLERS];
++static WORD  s_pulse_l, s_pulse_r;
++static DWORD s_pulse_end;
++static volatile LONG s_pulse_on;
++
++static DWORD rumble_apply(DWORD port)
++{
++    XINPUT_VIBRATION v;
++    DWORD i, rc = ERROR_DEVICE_NOT_CONNECTED;
++
++    v.wLeftMotorSpeed = s_game_vib[port].wLeftMotorSpeed;
++    v.wRightMotorSpeed = s_game_vib[port].wRightMotorSpeed;
++    if (port != 0)
++        return XInputSetState(port, &v);
++    if (s_pulse_on) {
++        if (s_pulse_l > v.wLeftMotorSpeed) v.wLeftMotorSpeed = s_pulse_l;
++        if (s_pulse_r > v.wRightMotorSpeed) v.wRightMotorSpeed = s_pulse_r;
++    }
++    for (i = 0; i < XUSER_MAX_COUNT; i++)
++        if ((s_any_mask >> i) & 1u)
++            if (XInputSetState(i, &v) == ERROR_SUCCESS)
++                rc = ERROR_SUCCESS;
++    return rc;
++}
++
++void xbox_InputRumblePulse(unsigned left, unsigned right, unsigned ms)
++{
++    if (!rumble_allowed())
++        return;
++    s_pulse_l = (WORD)(left > 65535u ? 65535u : left);
++    s_pulse_r = (WORD)(right > 65535u ? 65535u : right);
++    s_pulse_end = GetTickCount() + ms;
++    InterlockedExchange(&s_pulse_on, 1);
++    rumble_apply(0);
++}
++
 +static DWORD xinput_any(XINPUT_STATE *out)
 +{
 +    static DWORD retry_at[XUSER_MAX_COUNT];
@@ -228,6 +308,7 @@ index 5175387..f10c739 100644
 +            out->Gamepad.sThumbRY = s.Gamepad.sThumbRY;
 +        }
 +    }
++    s_any_mask = mask;
 +    if (mask != told) {
 +        told = mask;
 +        fprintf(stderr, "  [INPUT] XInput controllers connected: %s%s%s%s%s\n",
@@ -241,16 +322,125 @@ index 5175387..f10c739 100644
  void xbox_InputInit(void)
  {
      for (DWORD i = 0; i < XBOX_MAX_CONTROLLERS; i++) {
-@@ -79,7 +141,8 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
+@@ -79,7 +215,15 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
      if (dwPort >= XBOX_MAX_CONTROLLERS || !pState)
          return ERROR_DEVICE_NOT_CONNECTED;
  
 -    result = XInputGetState(dwPort, &xi_state);
++    /* The pad is read every few milliseconds, which is clock enough to end
++     * a pulse. */
++    if (dwPort == 0 && s_pulse_on && (LONG)(GetTickCount() - s_pulse_end) >= 0) {
++        InterlockedExchange(&s_pulse_on, 0);
++        rumble_apply(0);
++    }
++
 +    result = dwPort == 0 ? xinput_any(&xi_state)
 +                         : XInputGetState(dwPort, &xi_state);
      if (result != ERROR_SUCCESS) {
          g_controller_connected[dwPort] = FALSE;
          if (dwPort == 0) {
+@@ -122,6 +266,7 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
+     pState->Gamepad.sThumbLY = xi_state.Gamepad.sThumbLY;
+     pState->Gamepad.sThumbRX = xi_state.Gamepad.sThumbRX;
+     pState->Gamepad.sThumbRY = xi_state.Gamepad.sThumbRY;
++    modern_controls_apply(pState);
+ 
+     if (dwPort == 0)
+         keyboard_merge(pState);
+@@ -136,14 +281,10 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
+ 
+ DWORD xbox_InputSetState(DWORD dwPort, const XBOX_VIBRATION *pVibration)
+ {
+-    XINPUT_VIBRATION xi_vib;
+-
+     if (dwPort >= XBOX_MAX_CONTROLLERS || !pVibration)
+         return ERROR_DEVICE_NOT_CONNECTED;
+-
+-    xi_vib.wLeftMotorSpeed = pVibration->wLeftMotorSpeed;
+-    xi_vib.wRightMotorSpeed = pVibration->wRightMotorSpeed;
+-    return XInputSetState(dwPort, &xi_vib);
++    s_game_vib[dwPort] = *pVibration;
++    return rumble_apply(dwPort);
+ }
+ 
+ BOOL xbox_InputIsConnected(DWORD dwPort)
+@@ -347,12 +488,38 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
+     pState->Gamepad.sThumbRY =
+         (SHORT)(-1 - SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTY));
+     SDL_UnlockJoysticks();
++    modern_controls_apply(pState);
+ 
+     if (dwPort == 0)
+         keyboard_merge(pState);
+     return ERROR_SUCCESS;
+ }
+ 
++/* The port's own pulse on port 0, laid over what the title sets (a title
++ * that sets zero on every poll would otherwise stop it at once). */
++static Uint16 s_pulse_l, s_pulse_r;
++static Uint32 s_pulse_end;
++static int    s_pulse_on;
++
++void xbox_InputRumblePulse(unsigned left, unsigned right, unsigned ms)
++{
++    SDL_GameController *c;
++
++    if (!rumble_allowed())
++        return;
++    update_controllers();
++    SDL_LockJoysticks();
++    c = controller_for_port_locked(0);
++    if (c) {
++        s_pulse_l = (Uint16)(left > 65535u ? 65535u : left);
++        s_pulse_r = (Uint16)(right > 65535u ? 65535u : right);
++        s_pulse_end = SDL_GetTicks() + ms;
++        s_pulse_on = 1;
++        SDL_GameControllerRumble(c, s_pulse_l, s_pulse_r, ms);
++    }
++    SDL_UnlockJoysticks();
++}
++
+ DWORD xbox_InputSetState(DWORD dwPort, const XBOX_VIBRATION *pVibration)
+ {
+     if (dwPort >= XBOX_MAX_CONTROLLERS || !pVibration)
+@@ -368,8 +535,18 @@ DWORD xbox_InputSetState(DWORD dwPort, const XBOX_VIBRATION *pVibration)
+ 
+     /* SDL rumble needs a duration; refresh for ~1s on each call (the game
+      * polls vibration continuously). */
+-    SDL_GameControllerRumble(c, pVibration->wLeftMotorSpeed,
+-                             pVibration->wRightMotorSpeed, 1000);
++    {
++        Uint16 l = pVibration->wLeftMotorSpeed, r = pVibration->wRightMotorSpeed;
++        if (dwPort == 0 && s_pulse_on) {
++            if (SDL_TICKS_PASSED(SDL_GetTicks(), s_pulse_end))
++                s_pulse_on = 0;
++            else {
++                if (s_pulse_l > l) l = s_pulse_l;
++                if (s_pulse_r > r) r = s_pulse_r;
++            }
++        }
++        SDL_GameControllerRumble(c, l, r, 1000);
++    }
+     SDL_UnlockJoysticks();
+     return ERROR_SUCCESS;
+ }
+diff --git a/src/input/xinput_xbox.h b/src/input/xinput_xbox.h
+index 260fa3f..d65ec97 100644
+--- a/src/input/xinput_xbox.h
++++ b/src/input/xinput_xbox.h
+@@ -99,6 +99,12 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState);
+  */
+ DWORD xbox_InputSetState(DWORD dwPort, const XBOX_VIBRATION *pVibration);
+ 
++/* A short rumble of the port-0 controller added by the port itself (a title
++ * that never asks for one when a gun fires, say). It is laid over whatever
++ * the title has set and ends by itself after `ms`. RECOMP_RUMBLE=0 turns it
++ * off with the title's own. */
++void xbox_InputRumblePulse(unsigned left, unsigned right, unsigned ms);
++
+ /**
+  * Check if a controller is connected.
+  */
 diff --git a/src/kernel/CMakeLists.txt b/src/kernel/CMakeLists.txt
 index 84634eb..e5dba78 100644
 --- a/src/kernel/CMakeLists.txt
@@ -4784,10 +4974,10 @@ index b9b8c3e..7db4aa7 100644
                  SDL_UpdateTexture(tex, NULL, px, (int)pitch);
 diff --git a/src/video/recomp_menu.c b/src/video/recomp_menu.c
 new file mode 100644
-index 0000000..20e1f71
+index 0000000..be37566
 --- /dev/null
 +++ b/src/video/recomp_menu.c
-@@ -0,0 +1,701 @@
+@@ -0,0 +1,718 @@
 +/*
 + * recomp_menu.c - host settings and their menu. See recomp_menu.h.
 + */
@@ -4877,7 +5067,7 @@ index 0000000..20e1f71
 +extern void xbox_FramebufferWindowRefit(void);
 +
 +/* What a fresh install starts with (no recomp.ini yet). */
-+#define SETTINGS_DEFAULT { 2, 0, 0, 0, 200, 1000, 1, 0, RECOMP_LANG_ENGLISH }
++#define SETTINGS_DEFAULT { 2, 0, 0, 0, 200, 1000, 1, 0, RECOMP_LANG_ENGLISH, 1 }
 +static RecompSettings s_set = SETTINGS_DEFAULT;
 +static int s_boot_lang;             /* the language this run started with */
 +static volatile LONG s_loaded, s_active, s_rev = 1;
@@ -4886,7 +5076,7 @@ index 0000000..20e1f71
 +
 +static const int k_scales[] = { 1, 2, 3, 4, 6 };
 +#define N_SCALES ((int)(sizeof k_scales / sizeof k_scales[0]))
-+enum { IT_SCALE, IT_WIDE, IT_FULL, IT_HDR, IT_PAPER, IT_PEAK, IT_FPS, IT_SKIP, IT_LANG, IT_DONE, IT_DEFAULT, IT_COUNT };
++enum { IT_SCALE, IT_WIDE, IT_FULL, IT_HDR, IT_PAPER, IT_PEAK, IT_FPS, IT_SKIP, IT_LANG, IT_MODERN, IT_DONE, IT_DEFAULT, IT_COUNT };
 +static const int k_caps[] = { 0, 30, 60, 120, -1 };   /* 0: the title's own; -1: none */
 +#define N_CAPS ((int)(sizeof k_caps / sizeof k_caps[0]))
 +#define PAPER_MIN 80
@@ -4964,6 +5154,8 @@ index 0000000..20e1f71
 +                s_set.skip_intro = v != 0;
 +            else if (sscanf(line, "fps_cap = %d", &v) == 1 && (v == 0 || v == -1 || (v >= 20 && v <= 1000)))
 +                s_set.fps_cap = v;
++            else if (sscanf(line, "modern_controls = %d", &v) == 1)
++                s_set.modern_controls = v != 0;
 +            else if (!strncmp(line, "language = ", 11) && lang_from_code(line + 11) >= 0)
 +                lang = lang_from_code(line + 11);
 +        }
@@ -4993,9 +5185,12 @@ index 0000000..20e1f71
 +               "hdr = %d\nhdr_paper_white_nits = %d\nhdr_peak_nits = %d\n"
 +               "skip_intro_videos = %d\n"
 +               "; frame rate cap: 0 is the game's own limiter, -1 is none\nfps_cap = %d\n"
-+               "; en zh hi es fr ar bn pt ru ur; used from the next start\nlanguage = %s\n",
++               "; en zh hi es fr ar bn pt ru ur; used from the next start\nlanguage = %s\n"
++               "; controller: right trigger <-> left bumper, left stick X <-> right stick X\n"
++               "modern_controls = %d\n",
 +            s_set.scale, s_set.widescreen, s_set.fullscreen, s_set.hdr, s_set.paper_nits,
-+            s_set.peak_nits, s_set.skip_intro, s_set.fps_cap, k_langs[s_set.language].code);
++            s_set.peak_nits, s_set.skip_intro, s_set.fps_cap, k_langs[s_set.language].code,
++            s_set.modern_controls);
 +    fclose(f);
 +}
 +
@@ -5080,6 +5275,7 @@ index 0000000..20e1f71
 +}
 +
 +int recomp_menu_active(void) { return s_active != 0; }
++int recomp_modern_controls(void) { return !s_active && recomp_settings()->modern_controls; }
 +
 +static void step(int dir)
 +{
@@ -5134,6 +5330,10 @@ index 0000000..20e1f71
 +        break;
 +    case IT_LANG:
 +        s_set.language = (s_set.language + dir + RECOMP_LANG_COUNT) % RECOMP_LANG_COUNT;
++        changed(0);
++        break;
++    case IT_MODERN:
++        s_set.modern_controls = !s_set.modern_controls;
 +        changed(0);
 +        break;
 +    default:
@@ -5250,12 +5450,12 @@ index 0000000..20e1f71
 +    const COLORREF green = RGB(70, 230, 110), dim = RGB(150, 175, 155), dark = RGB(8, 60, 22);
 +    float k = (float)h / 480.0f;
 +    int pw = (int)(540 * k) < (int)w - 8 ? (int)(540 * k) : (int)w - 8, px = ((int)w - pw) / 2;
-+    int row = (int)(24 * k), y0 = (int)(122 * k), i;
++    int row = (int)(21 * k), y0 = (int)(120 * k), i;
 +    HFONT big, med, small;
 +    char val[64];
 +    static const char *names[IT_COUNT] = { "Resolution", "Widescreen", "Fullscreen", "HDR",
 +                                            "Paper White", "Peak Brightness", "Frame Rate Cap",
-+                                            "Skip Intro Videos", "Language",
++                                            "Skip Intro Videos", "Language", "Modern Controls",
 +                                            "Done", "Default" };
 +
 +    big = CreateFontA(-(int)(20 * k), 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, 0, 0,
@@ -5282,9 +5482,9 @@ index 0000000..20e1f71
 +        COLORREF c = sel ? RGB(235, 255, 240) : dim;
 +
 +        if (sel) {
-+            bar(px + (int)(20 * k), y - (int)(1 * k), pw - (int)(40 * k), (int)(22 * k), RGB(10, 95, 35));
++            bar(px + (int)(20 * k), y - (int)(1 * k), pw - (int)(40 * k), (int)(20 * k), RGB(10, 95, 35));
 +            bar(px + (int)(20 * k), y - (int)(1 * k), pw - (int)(40 * k), 1, green);
-+            bar(px + (int)(20 * k), y + (int)(21 * k), pw - (int)(40 * k), 1, green);
++            bar(px + (int)(20 * k), y + (int)(19 * k), pw - (int)(40 * k), 1, green);
 +        }
 +        if (i >= IT_DONE) {
 +            text(px, y, pw, names[i], c, med, DT_CENTER);
@@ -5333,6 +5533,10 @@ index 0000000..20e1f71
 +            break;
 +        case IT_SKIP:
 +            snprintf(val, sizeof val, "%s%s%s", sel ? "<  " : "", s_set.skip_intro ? "On" : "Off",
++                     sel ? "  >" : "");
++            break;
++        case IT_MODERN:
++            snprintf(val, sizeof val, "%s%s%s", sel ? "<  " : "", s_set.modern_controls ? "On" : "Off",
 +                     sel ? "  >" : "");
 +            break;
 +        case IT_LANG:
@@ -5462,6 +5666,8 @@ index 0000000..20e1f71
 +                    s_set.skip_intro = v != 0;
 +                else if (sscanf(line, "fps_cap = %d", &v) == 1 && (v == 0 || v == -1 || (v >= 20 && v <= 1000)))
 +                    s_set.fps_cap = v;
++                else if (sscanf(line, "modern_controls = %d", &v) == 1)
++                    s_set.modern_controls = v != 0;
 +                else if (!strncmp(line, "language = ", 11) && lang_from_code(line + 11) >= 0)
 +                    lang = lang_from_code(line + 11);
 +            }
@@ -5479,6 +5685,7 @@ index 0000000..20e1f71
 +    return &s_set;
 +}
 +float recomp_present_aspect(void) { return 4.0f / 3.0f; }
++int recomp_modern_controls(void) { return recomp_settings()->modern_controls; }
 +void recomp_menu_open(void) {}
 +void recomp_menu_toggle(void) {}
 +int  recomp_menu_active(void) { return 0; }
@@ -5491,10 +5698,10 @@ index 0000000..20e1f71
 +#endif
 diff --git a/src/video/recomp_menu.h b/src/video/recomp_menu.h
 new file mode 100644
-index 0000000..a9b4bb8
+index 0000000..79c189a
 --- /dev/null
 +++ b/src/video/recomp_menu.h
-@@ -0,0 +1,75 @@
+@@ -0,0 +1,83 @@
 +/*
 + * recomp_menu.h - the host's own settings and the menu that edits them.
 + *
@@ -5520,7 +5727,15 @@ index 0000000..a9b4bb8
 +    int fps_cap;        /* for a title that can: 0 its own frame limiter, -1 none,
 +                         * otherwise frames per second */
 +    int language;       /* RECOMP_LANG_*: the console's language setting */
++    int modern_controls;/* a host controller's right trigger and left bumper
++                         * change places, and so do the sticks' X axes */
 +} RecompSettings;
++
++/* 1 while "Modern Controls" is on and the menu is closed: the input back end
++ * then swaps the right trigger with the left bumper (the Black button) and
++ * the left stick's X axis with the right stick's, on a controller only, not
++ * the keyboard or mouse. recomp.ini: `modern_controls = 1`. */
++int recomp_modern_controls(void);
 +
 +/* The console had a language setting in its dashboard, and a title read it
 + * (XC_LANGUAGE) to choose its own. Here it is a row of the menu: the ten most

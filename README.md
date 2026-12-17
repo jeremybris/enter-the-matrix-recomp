@@ -89,6 +89,24 @@ Run `build\etm.exe` with the game files in a `game` folder beside the working
 directory (`run.ps1` makes that link for you). Settings are kept in
 `recomp.ini` next to the executable.
 
+### Controller
+
+**Modern Controls** in the Recomp menu (on by default; `modern_controls = 1` in
+`recomp.ini`) changes two things on a controller, and nothing on the keyboard
+or mouse:
+
+- the right trigger and the left bumper change places (the left bumper is the
+  console's Black button)
+- the left stick's left/right and the right stick's left/right change places
+
+It is off while the Recomp menu itself is open. The game's own menus see the
+swapped sticks too.
+
+The controller also kicks when your gun fires: the port watches the number of
+rounds in the weapon in your hands (the first number under its picture) and
+runs the motors for a moment each time it goes down. `RECOMP_RUMBLE=0` turns
+all vibration off.
+
 ### Language
 
 On the console the game took its language from the dashboard's setting. Here
@@ -137,7 +155,8 @@ folder cannot be written, the old place is still used.
 On Linux the program is `build/etm` and takes the same three options
 (`./etm --game ~/dumps/EnterTheMatrix`). File names in the game folder may be
 in any letter case. There is no Recomp menu there; edit `recomp.ini` by hand
-(`widescreen`, `fullscreen`, `skip_intro_videos`, `fps_cap`, `language`). The
+(`widescreen`, `fullscreen`, `skip_intro_videos`, `fps_cap`, `language`,
+`modern_controls`). The
 first start takes the language from `LC_ALL`, `LC_MESSAGES` or `LANG`.
 
 ## Controls
