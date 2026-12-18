@@ -672,3 +672,143 @@ void sub_001550D0(void)
     }
     esp += 4;
 }
+
+/* ── Sidestep on the left stick (Modern Controls) ─────────────────────────
+ *
+ * sub_00193190 is the game's reading of the controls for the character: it
+ * turns the left stick and the buttons into the conditions (Forwards,
+ * StrafeLeft, TurnRight, Running...) its animation scripts act on. The game
+ * can sidestep, but on the stick only while the right trigger is held, and
+ * then it cannot turn. It also has a second arrangement of the controls
+ * (the setting at 0x377008 == 2) in which two analogue actions, 0xE and 0xB,
+ * are a sidestep to the right and to the left that works along with the
+ * stick's own walking and turning.
+ *
+ * With Modern Controls on, the input layer keeps the left stick's X axis
+ * from the game and gives it here. For the length of the one call the game
+ * is shown that second arrangement with the axis laid on those two actions,
+ * so the left stick sidesteps while the right stick (the game's left-stick X
+ * by then) turns. Where the game steers by the direction of the stick
+ * instead of turning (its argument 7, or the state it checks for itself),
+ * the axis is given back to it as the left stick's own.
+ *
+ * Arguments are on the guest stack: [esp+4] the controls object, [esp+0x1C]
+ * argument 7, [esp+0x20] and [esp+0x24] the two headings whose difference
+ * decides whether the game mirrors the stick, [esp+0x2C] argument 11. */
+extern void sub_00193190_gen(void);
+int xbox_InputModernStrafe(void);
+
+#define CTL_SCHEME      0x00377008u   /* arrangement of the controls */
+#define CTL_OWN_VALUES  0x0039805Cu   /* nonzero: values are in the object */
+#define CTL_PAD_VALUES  0x00373840u   /* else: four pads, 0x2A0 apart */
+#define CTL_PAD_STRIDE  0x2A0u
+#define CTL_THRESHOLD   0x00373688u   /* per action: where it starts to count */
+#define CTL_FULL        0x00373758u   /* per action: its full value */
+#define ACT_STRAFE_L    0x0Bu
+#define ACT_STRAFE_R    0x0Eu
+#define ACT_STICK_R     0x11u
+#define ACT_STICK_L     0x13u
+#define STRAFE_DEADZONE 0.24f
+
+typedef struct { uint32_t addr[4], old[4]; int n; } CtlSave;
+
+/* Show the game `v` (0..1) for an action, on every pad it would look at. */
+static int ctl_put(uint32_t self, uint32_t act, float v, CtlSave *sv)
+{
+    int32_t thr = (int32_t)MEM32(CTL_THRESHOLD + act * 4u);
+    int32_t full = (int32_t)MEM32(CTL_FULL + act * 4u);
+    uint32_t raw;
+    int i;
+
+    sv->n = 0;
+    if (full <= thr || thr < 0)
+        return 0;
+    raw = v > 0.0f ? (uint32_t)(thr + 1 + (int32_t)(v * (float)(full - thr - 1))) : 0u;
+    if (MEM8(CTL_OWN_VALUES)) {
+        sv->addr[0] = self + 0x18u + act * 4u;
+        sv->n = 1;
+    } else {
+        for (i = 0; i < 4; i++)
+            sv->addr[i] = CTL_PAD_VALUES + (uint32_t)i * CTL_PAD_STRIDE + act * 4u;
+        sv->n = 4;
+    }
+    for (i = 0; i < sv->n; i++) {
+        sv->old[i] = MEM32(sv->addr[i]);
+        MEM32(sv->addr[i]) = i == 0 ? raw : 0u;
+    }
+    return 1;
+}
+
+static void ctl_restore(const CtlSave *sv)
+{
+    int i;
+    for (i = 0; i < sv->n; i++)
+        MEM32(sv->addr[i]) = sv->old[i];
+}
+
+void sub_00193190(void)
+{
+    uint32_t self = MEM32(esp + 4u);
+    uint32_t arg7 = MEM32(esp + 0x1Cu);
+    uint32_t arg11 = MEM8(esp + 0x2Cu);
+    float diff = MEMF(esp + 0x20u) - MEMF(esp + 0x24u);
+    float s = (float)xbox_InputModernStrafe() / 32767.0f;
+    uint32_t st = MEM32(0x00376FD0u);
+    CtlSave a, b;
+    int steer;
+
+    if (s > -STRAFE_DEADZONE && s < STRAFE_DEADZONE) {
+        sub_00193190_gen();
+        return;
+    }
+    s = s > 0.0f ? (s - STRAFE_DEADZONE) / (1.0f - STRAFE_DEADZONE)
+                 : (s + STRAFE_DEADZONE) / (1.0f - STRAFE_DEADZONE);
+    if (s > 1.0f) s = 1.0f;
+    if (s < -1.0f) s = -1.0f;
+
+    steer = arg7 != 0u || arg11 != 0u || (guest_ptr_ok(st) && MEM32(st + 0xF8u) == 7u);
+    if (steer) {
+        if (ctl_put(self, ACT_STICK_R, s > 0.0f ? s : 0.0f, &a)) {
+            if (ctl_put(self, ACT_STICK_L, s < 0.0f ? -s : 0.0f, &b)) {
+                sub_00193190_gen();
+                ctl_restore(&b);
+            } else {
+                sub_00193190_gen();
+            }
+            ctl_restore(&a);
+            return;
+        }
+        sub_00193190_gen();
+        return;
+    }
+
+    /* The game walks and turns the other way round when the character faces
+     * the camera (it takes -1, 1 or -1 by the quarter the difference of the
+     * headings falls in); the sidestep follows. */
+    {
+        float turn = MEMF(0x00326720u), c1 = MEMF(0x0032D244u), c2 = MEMF(0x0032DFC8u);
+        if (turn > 1.0f && diff > -100000.0f && diff < 100000.0f) {
+            int q;
+            while (diff > turn) diff -= turn;
+            while (diff < 0.0f) diff += turn;
+            q = -(int)((diff + c1) * c2);
+            if (q == 0 || q == 2)
+                s = -s;
+        }
+    }
+
+    if (ctl_put(self, ACT_STRAFE_R, s > 0.0f ? s : 0.0f, &a)) {
+        if (ctl_put(self, ACT_STRAFE_L, s < 0.0f ? -s : 0.0f, &b)) {
+            uint32_t scheme = MEM32(CTL_SCHEME);
+            MEM32(CTL_SCHEME) = 2u;
+            sub_00193190_gen();
+            MEM32(CTL_SCHEME) = scheme;
+            ctl_restore(&b);
+        } else {
+            sub_00193190_gen();
+        }
+        ctl_restore(&a);
+        return;
+    }
+    sub_00193190_gen();
+}

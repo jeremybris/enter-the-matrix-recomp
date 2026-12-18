@@ -92,15 +92,23 @@ directory (`run.ps1` makes that link for you). Settings are kept in
 ### Controller
 
 **Modern Controls** in the Recomp menu (on by default; `modern_controls = 1` in
-`recomp.ini`) changes two things on a controller, and nothing on the keyboard
-or mouse:
+`recomp.ini`) changes the layout of a controller, and nothing on the keyboard or mouse:
 
 - the right trigger and the left bumper change places (the left bumper is the
   console's Black button)
-- the left stick's left/right and the right stick's left/right change places
+- the left stick's left/right sidesteps (strafes) instead of turning, in
+  step with walking forwards or backwards on the same stick
+- the right stick's left/right turns the character
+- the right stick is the game's own right stick (the first-person look) only
+  while it is pushed mostly up or down, and from then until it is let go
 
-It is off while the Recomp menu itself is open. The game's own menus see the
-swapped sticks too.
+The sidestep is the game's own: the console game can strafe, but only while
+the right trigger is held, and then it cannot turn. Where the game steers by
+the direction of the stick instead of turning, the left stick works as it
+always did.
+
+It is off while the Recomp menu itself is open. In the game's own menus, use
+the D-pad for left and right.
 
 The controller also kicks when your gun fires: the port watches the number of
 rounds in the weapon in your hands (the first number under its picture) and

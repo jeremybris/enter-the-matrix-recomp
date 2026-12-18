@@ -162,7 +162,7 @@ index d6f0042..524f6ba 100644
  
      /* ---- merge on top of whatever the host pad produced ---- */
 diff --git a/src/input/xinput_device.c b/src/input/xinput_device.c
-index 5175387..d956e95 100644
+index 5175387..1e53297 100644
 --- a/src/input/xinput_device.c
 +++ b/src/input/xinput_device.c
 @@ -13,6 +13,7 @@
@@ -173,30 +173,58 @@ index 5175387..d956e95 100644
  #include <stdlib.h>
  #include <string.h>
  
-@@ -48,6 +49,38 @@ static void keyboard_merge(XBOX_INPUT_STATE *pState)
+@@ -48,6 +49,66 @@ static void keyboard_merge(XBOX_INPUT_STATE *pState)
      pState->dwPacketNumber = kb.dwPacketNumber;
  }
  
-+/* "Modern Controls" (recomp_menu.h): on a controller, the right trigger and
-+ * the left bumper (the Black button) change places and so do the two sticks'
-+ * X axes. Applied to the pad alone, before the keyboard and mouse are merged
-+ * in, so those keep their own layout. */
++/* "Modern Controls" (recomp_menu.h), applied to the pad alone, before the
++ * keyboard and mouse are merged in, so those keep their own layout:
++ *  - the right trigger and the left bumper (the Black button) change places;
++ *  - the right stick's X axis becomes the title's left-stick X (turning);
++ *  - the left stick's X axis is taken away from the title and handed to the
++ *    port through xbox_InputModernStrafe(), which makes a sidestep of it;
++ *  - the right stick reaches the title as a right stick only while it is
++ *    pushed mostly up or down (and until it is let go), so turning with it
++ *    does not also work whatever the title has on that stick. */
 +int recomp_modern_controls(void);
++
++static volatile int s_modern_strafe;
++
++int xbox_InputModernStrafe(void)
++{
++    return (int)s_modern_strafe;
++}
 +
 +static void modern_controls_apply(XBOX_INPUT_STATE *pState)
 +{
++    static int look;
 +    BYTE rt;
-+    SHORT lx;
++    long rx, ry;
 +
-+    if (!recomp_modern_controls())
++    if (!recomp_modern_controls()) {
++        s_modern_strafe = 0;
++        look = 0;
 +        return;
++    }
 +    rt = pState->Gamepad.bAnalogButtons[XBOX_BUTTON_RTRIGGER];
 +    pState->Gamepad.bAnalogButtons[XBOX_BUTTON_RTRIGGER] =
 +        pState->Gamepad.bAnalogButtons[XBOX_BUTTON_BLACK];
 +    pState->Gamepad.bAnalogButtons[XBOX_BUTTON_BLACK] = rt;
-+    lx = pState->Gamepad.sThumbLX;
-+    pState->Gamepad.sThumbLX = pState->Gamepad.sThumbRX;
-+    pState->Gamepad.sThumbRX = lx;
++
++    s_modern_strafe = pState->Gamepad.sThumbLX;
++    rx = labs((long)pState->Gamepad.sThumbRX);
++    ry = labs((long)pState->Gamepad.sThumbRY);
++    if (look)
++        look = rx > 8000 || ry > 8000;
++    else
++        look = ry > 20000 && ry > rx;
++    if (look) {
++        pState->Gamepad.sThumbLX = 0;
++    } else {
++        pState->Gamepad.sThumbLX = pState->Gamepad.sThumbRX;
++        pState->Gamepad.sThumbRX = 0;
++        pState->Gamepad.sThumbRY = 0;
++    }
 +}
 +
 +static int rumble_allowed(void)
@@ -212,7 +240,7 @@ index 5175387..d956e95 100644
  /* ======================================================================== */
  #if defined(_WIN32)
  /* ====================  XInput backend  ================================== */
-@@ -62,6 +95,109 @@ static DWORD g_last_packet[XBOX_MAX_CONTROLLERS] = { 0 };
+@@ -62,6 +123,109 @@ static DWORD g_last_packet[XBOX_MAX_CONTROLLERS] = { 0 };
  /* The keyboard on port 0 (RECOMP_KEYBOARD=1) comes from keyboard.c, shared
   * with the SDL backend; the GDI window in fb_present.c records the keys. */
  
@@ -322,7 +350,7 @@ index 5175387..d956e95 100644
  void xbox_InputInit(void)
  {
      for (DWORD i = 0; i < XBOX_MAX_CONTROLLERS; i++) {
-@@ -79,7 +215,15 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
+@@ -79,9 +243,18 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
      if (dwPort >= XBOX_MAX_CONTROLLERS || !pState)
          return ERROR_DEVICE_NOT_CONNECTED;
  
@@ -338,8 +366,11 @@ index 5175387..d956e95 100644
 +                         : XInputGetState(dwPort, &xi_state);
      if (result != ERROR_SUCCESS) {
          g_controller_connected[dwPort] = FALSE;
++        if (dwPort == 0) s_modern_strafe = 0;
          if (dwPort == 0) {
-@@ -122,6 +266,7 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
+             /* Keyboard and mouse stand in for an absent pad, so the game is
+              * playable with no controller plugged in. */
+@@ -122,6 +295,7 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
      pState->Gamepad.sThumbLY = xi_state.Gamepad.sThumbLY;
      pState->Gamepad.sThumbRX = xi_state.Gamepad.sThumbRX;
      pState->Gamepad.sThumbRY = xi_state.Gamepad.sThumbRY;
@@ -347,7 +378,7 @@ index 5175387..d956e95 100644
  
      if (dwPort == 0)
          keyboard_merge(pState);
-@@ -136,14 +281,10 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
+@@ -136,14 +310,10 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
  
  DWORD xbox_InputSetState(DWORD dwPort, const XBOX_VIBRATION *pVibration)
  {
@@ -364,7 +395,15 @@ index 5175387..d956e95 100644
  }
  
  BOOL xbox_InputIsConnected(DWORD dwPort)
-@@ -347,12 +488,38 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
+@@ -299,6 +469,7 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
+     SDL_LockJoysticks();
+     SDL_GameController *c = controller_for_port_locked(dwPort);
+     if (!c) {
++        if (dwPort == 0) s_modern_strafe = 0;
+         SDL_UnlockJoysticks();
+         if (dwPort == 0 && xbox_InputKeyboardPoll(pState))
+             return ERROR_SUCCESS;
+@@ -347,12 +518,38 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState)
      pState->Gamepad.sThumbRY =
          (SHORT)(-1 - SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTY));
      SDL_UnlockJoysticks();
@@ -403,7 +442,7 @@ index 5175387..d956e95 100644
  DWORD xbox_InputSetState(DWORD dwPort, const XBOX_VIBRATION *pVibration)
  {
      if (dwPort >= XBOX_MAX_CONTROLLERS || !pVibration)
-@@ -368,8 +535,18 @@ DWORD xbox_InputSetState(DWORD dwPort, const XBOX_VIBRATION *pVibration)
+@@ -368,8 +565,18 @@ DWORD xbox_InputSetState(DWORD dwPort, const XBOX_VIBRATION *pVibration)
  
      /* SDL rumble needs a duration; refresh for ~1s on each call (the game
       * polls vibration continuously). */
@@ -425,10 +464,10 @@ index 5175387..d956e95 100644
      return ERROR_SUCCESS;
  }
 diff --git a/src/input/xinput_xbox.h b/src/input/xinput_xbox.h
-index 260fa3f..d65ec97 100644
+index 260fa3f..963ac4b 100644
 --- a/src/input/xinput_xbox.h
 +++ b/src/input/xinput_xbox.h
-@@ -99,6 +99,12 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState);
+@@ -99,6 +99,17 @@ DWORD xbox_InputGetState(DWORD dwPort, XBOX_INPUT_STATE *pState);
   */
  DWORD xbox_InputSetState(DWORD dwPort, const XBOX_VIBRATION *pVibration);
  
@@ -437,6 +476,11 @@ index 260fa3f..d65ec97 100644
 + * the title has set and ends by itself after `ms`. RECOMP_RUMBLE=0 turns it
 + * off with the title's own. */
 +void xbox_InputRumblePulse(unsigned left, unsigned right, unsigned ms);
++
++/* With "Modern Controls" on, the X axis of the controller's left stick
++ * (-32768..32767) as it is held now; 0 with them off. The title does not
++ * get this axis then: the port turns it into a sidestep. */
++int xbox_InputModernStrafe(void);
 +
  /**
   * Check if a controller is connected.
