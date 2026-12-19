@@ -1,3 +1,5 @@
+OUTDATED: Use https://github.com/TheRealAfsan/Enter-the-Matrix-Remastered
+
 # Enter the Matrix (Xbox) — static recompilation for Windows and Linux
 
 A PC port of the original Xbox release of *Enter the Matrix*, made by
