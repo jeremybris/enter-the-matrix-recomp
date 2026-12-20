@@ -12,9 +12,19 @@
  * has run, or the copy could not be found. */
 int etm_launcher_setup(char *game_dir, size_t game_cap, char *save_dir, size_t save_cap);
 
+/* There is one program for each USA release of the game (etm, etm_rev0). When
+ * the Default.xbe at xbe_path is the other program's release, that program is
+ * run in this one's place and its exit code returned; -1 means carry on here.
+ * etm_launcher_setup does this itself for a game named by a launcher. */
+int etm_release_handoff(const char *xbe_path);
+
 /* The same on Linux (launcher_support_posix.c), where the command line is
  * main()'s. */
 int etm_launcher_setup_args(int argc, char **argv, char *game_dir, size_t game_cap,
                             char *save_dir, size_t save_cap);
+
+/* The same on Linux: the other program takes this one's place (exec), so this
+ * returns only -1 (carry on here) or an exit code when it could not start. */
+int etm_release_handoff_args(const char *xbe_path, char **argv);
 
 #endif

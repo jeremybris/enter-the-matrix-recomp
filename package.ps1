@@ -9,6 +9,9 @@ $etm = $PSScriptRoot
 $root = Split-Path -Parent $etm
 $exe = Join-Path $etm 'build\etm.exe'
 if (-not (Test-Path $exe)) { throw 'build\etm.exe is missing: run regen.ps1 first' }
+# The program for the first USA release goes beside it: etm.exe starts it for that disc.
+$exe0 = Join-Path $etm 'build_rev0\etm_rev0.exe'
+if (-not (Test-Path $exe0)) { throw 'build_rev0\etm_rev0.exe is missing: run regen.ps1 -Rev0 first' }
 if ($Version -notmatch '^v\d+\.\d+\.\d+') { throw 'Version looks like v1.2.3' }
 
 # The manifest must parse: a broken one is skipped whole by the launcher.
@@ -18,7 +21,7 @@ $name = "EnterTheMatrixRecomp-$Version-Windows-x64"
 $stage = Join-Path $etm "dist\$name"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
 New-Item -ItemType Directory -Force (Join-Path $stage 'licenses') | Out-Null
-Copy-Item $exe, (Join-Path $etm 'recomplauncher.json'), (Join-Path $etm 'README.md') $stage
+Copy-Item $exe, $exe0, (Join-Path $etm 'recomplauncher.json'), (Join-Path $etm 'README.md') $stage
 Copy-Item (Join-Path $root 'xboxrecomp\LICENSE') (Join-Path $stage 'licenses\xboxrecomp-MIT.txt')
 Copy-Item (Join-Path $root 'xboxrecomp\LICENSES\*') (Join-Path $stage 'licenses')
 

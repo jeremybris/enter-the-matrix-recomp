@@ -30,9 +30,26 @@
 
 #include "launcher_support.h"
 
-/* The one executable the generated code was made from: USA, Rev 1. */
-#define XBE_SIZE   3477504u
-#define XBE_CRC32  0x0BD9B5A5u
+/* The executables the generated code was made from. There are two USA
+ * releases, and each has its own program: etm.exe is Rev 1 (XBE version
+ * 0x6708), etm_rev0.exe the first release (0x6703). Either may carry the
+ * "media patch" that extract-xiso applies when it builds an image, which
+ * changes one byte. */
+#define REL_REV1 1
+#define REL_REV0 2
+static const struct { unsigned size; uint32_t crc; int release; } s_xbes[] = {
+    { 3477504u, 0x0BD9B5A5u, REL_REV1 },    /* as on the disc */
+    { 3477504u, 0x26BE236Fu, REL_REV1 },    /* with the media patch */
+    { 3502080u, 0x05C6E17Cu, REL_REV0 },    /* as on the disc */
+    { 3502080u, 0x4CC47E1Eu, REL_REV0 },    /* with the media patch */
+};
+#ifdef ETM_REV0
+#define REL_MINE  REL_REV0
+#define OTHER_EXE L"etm.exe"
+#else
+#define REL_MINE  REL_REV1
+#define OTHER_EXE L"etm_rev0.exe"
+#endif
 
 #define SECTOR 2048u
 
@@ -91,8 +108,9 @@ static uint32_t crc32_update(uint32_t crc, const uint8_t *p, size_t n)
     return ~crc;
 }
 
-/* 1: the executable this port was made from. 0: another one. -1: unreadable. */
-static int xbe_matches(const WCHAR *path)
+/* Which release an executable is: REL_REV1, REL_REV0, 0 for anything else,
+ * -1 if it cannot be read. */
+static int xbe_release(const WCHAR *path)
 {
     static uint8_t buf[1 << 16];
     FILE *f = _wfopen(path, L"rb");
@@ -107,7 +125,62 @@ static int xbe_matches(const WCHAR *path)
         total += n;
     }
     fclose(f);
-    return total == XBE_SIZE && crc == XBE_CRC32;
+    for (n = 0; n < sizeof s_xbes / sizeof s_xbes[0]; n++)
+        if (total == s_xbes[n].size && crc == s_xbes[n].crc)
+            return s_xbes[n].release;
+    return 0;
+}
+
+/* 1: an executable this port has a program for. 0: another one. -1: unreadable. */
+static int xbe_matches(const WCHAR *path)
+{
+    int r = xbe_release(path);
+    return r < 0 ? -1 : r > 0;
+}
+
+/* The program for the other release is beside this one. When the game at
+ * `xbe` is that release, run it with this program's own command line and
+ * wait: its exit code is returned. -1 when this program is the right one (or
+ * the executable is neither release, which is left to fail as it always did). */
+static int hand_over(const WCHAR *xbe)
+{
+    WCHAR exe[MAX_PATH], *slash;
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    DWORD code = 5, n;
+    int r = xbe_release(xbe);
+
+    if (r <= 0 || r == REL_MINE)
+        return -1;
+    n = GetModuleFileNameW(NULL, exe, MAX_PATH);
+    if (!n || n >= MAX_PATH || !(slash = wcsrchr(exe, L'\\'))
+        || (size_t)(slash + 1 - exe) + wcslen(OTHER_EXE) >= MAX_PATH)
+        return 5;
+    wcscpy(slash + 1, OTHER_EXE);
+    memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    if (!CreateProcessW(exe, GetCommandLineW(), NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) {
+        MessageBoxW(NULL, r == REL_REV0
+                    ? L"This copy of the game is the first USA release. The program that plays it, "
+                      L"etm_rev0.exe, should be in the same folder as etm.exe and is not there."
+                    : L"This copy of the game is the USA Rev 1 release. The program that plays it, "
+                      L"etm.exe, should be in the same folder as etm_rev0.exe and is not there.",
+                    L"Enter the Matrix", MB_ICONERROR);
+        return 5;
+    }
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return (int)code;
+}
+
+int etm_release_handoff(const char *xbe_path)
+{
+    WCHAR w[MAX_PATH];
+    if (!MultiByteToWideChar(CP_ACP, 0, xbe_path, -1, w, MAX_PATH))
+        return -1;
+    return hand_over(w);
 }
 
 static void remove_tree(const WCHAR *dir)
@@ -337,12 +410,12 @@ static int iso_extract(const WCHAR *iso_path, const WCHAR *out_dir)
     for (i = 0; i < iso.count; i++) {
         total += iso.files[i].size;
         if (!_wcsicmp(iso.files[i].rel, L"default.xbe"))
-            have_xbe = iso.files[i].size == XBE_SIZE;
+            have_xbe = iso.files[i].size == s_xbes[0].size || iso.files[i].size == s_xbes[2].size;
     }
     if (!have_xbe) {
         iso_close(&iso);
-        say("wrong-input game That disc image is not the USA release (Rev 1) of Enter the Matrix, "
-            "which is the one this port was made from.\n");
+        say("wrong-input game That disc image is not a USA release of Enter the Matrix (the first "
+            "release or Rev 1), which are the ones this port was made from.\n");
         return 3;
     }
     if (GetDiskFreeSpaceExW(s_data, &free_bytes, NULL, NULL)
@@ -446,8 +519,8 @@ static int prepare(void)
         }
         say("progress 0.2 Checking your copy\n");
         if (xbe_matches(xbe) != 1) {
-            say("wrong-input game That is not the USA release (Rev 1) of Enter the Matrix, "
-                "which is the one this port was made from.\n");
+            say("wrong-input game That is not a USA release of Enter the Matrix (the first "
+                "release or Rev 1), which are the ones this port was made from.\n");
             return 3;
         }
         DeleteFileW(marker);
@@ -478,8 +551,8 @@ static int prepare(void)
     say("progress 0.99 Checking the unpacked game\n");
     if (xbe_matches(xbe) != 1) {
         remove_tree(out);
-        say("wrong-input game That disc image is not the USA release (Rev 1) of Enter the Matrix, "
-            "which is the one this port was made from.\n");
+        say("wrong-input game That disc image is not a USA release of Enter the Matrix (the first "
+            "release or Rev 1), which are the ones this port was made from.\n");
         return 3;
     }
     if (!prepared_write(1, s_game, size)) {
@@ -644,6 +717,11 @@ int etm_launcher_setup(char *game_dir, size_t game_cap, char *save_dir, size_t s
                             "Give --game the folder extracted from the disc (it holds Default.xbe).",
                             "Enter the Matrix", MB_ICONERROR);
             return 2;
+        }
+        {
+            int rc = hand_over(xbe);    /* the other release has its own program */
+            if (rc >= 0)
+                return rc;
         }
         utf8(dir, game_dir, game_cap);
     }

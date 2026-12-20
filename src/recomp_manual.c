@@ -125,7 +125,11 @@ static void etm_dump_guest_callers(void)
     int shown = 0, i;
     fprintf(stderr, "  guest callers:");
     for (i = 0; i < 96 && shown < 10; i++)
+#ifdef ETM_REV0
+        if (sp[i] >= 0x00011000u && sp[i] < 0x00328420u) {
+#else
         if (sp[i] >= 0x00011000u && sp[i] < 0x0031F420u) {
+#endif
             fprintf(stderr, " %08X", sp[i]);
             shown++;
         }

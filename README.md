@@ -11,7 +11,15 @@ toolkit's runtime (kernel, NV2A graphics, audio, USB input).
 
 **No game content is in this repository.** There is no game executable, no
 game data, and none of the C code generated from the game. You need your own
-copy of the game (USA, Rev 1) and generate the code from it yourself.
+copy of the game and generate the code from it yourself.
+
+Both USA releases are supported, each with its own program because each has
+its own executable on the disc: **Rev 1** (`Default.xbe` version 0x6708, built
+25 April 2003) is `etm`, and the **first release** (version 0x6703, built
+8 April 2003) is `etm_rev0`. They sit in one folder and you always start
+`etm`: it looks at the game you give it and passes it to `etm_rev0` when that
+is the one it needs. A copy with extract-xiso's "media patch" in its
+`Default.xbe` is taken as well as an untouched one.
 
 ## What is here
 
@@ -62,6 +70,24 @@ git -C xboxrecomp apply ..\etm\patches\xboxrecomp-etm.patch
 builds `build\etm.exe`. MSVC cannot write debug files under very long paths,
 so use a short root (for example a `subst` drive).
 
+That is Rev 1. For the first release, put its extracted disc in
+`game_files_rev0\` beside the others and add `-Rev0`:
+
+```powershell
+.\etm\analyze.ps1 -Rev0
+.\etm\regen.ps1 -Rev0
+```
+
+This writes the analysis to `analysis_rev0\`, the code to `src\recomp\gen_rev0`
+and builds `build_rev0\etm_rev0.exe` (a copy goes beside `build\etm.exe`).
+You can build either one alone; a release has both.
+
+The hooks in `src\etm_overrides.c` are written against Rev 1.
+`src\rev0_map.txt` lists where each function and variable they name is in
+the first release, `tools\rev0_overrides.py` writes that release's copy of the
+hooks from it during `regen.ps1 -Rev0`, and `tools\revmap.py` is what found
+the addresses, by matching the code of one executable in the other.
+
 `tools\xiso.py extract <iso> <outdir>` extracts a disc image you own.
 
 ### Linux
@@ -84,6 +110,8 @@ git -C xboxrecomp apply ../etm/patches/xboxrecomp-etm.patch
 `--analyze`), generates `src/recomp/gen` from it and builds `build/etm`.
 `--build-only` skips the regeneration and
 `--package v1.2.3` also packs `dist/EnterTheMatrixRecomp-v1.2.3-Linux-x64.tar.gz`.
+`--rev0` does the same for the first release, from `game_files_rev0/`, and
+builds `build_rev0/etm_rev0`; put it beside `etm` (`--package` does).
 
 ## Running
 

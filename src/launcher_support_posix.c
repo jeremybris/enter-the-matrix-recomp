@@ -33,9 +33,25 @@
 
 #include "launcher_support.h"
 
-/* The one executable the generated code was made from: USA, Rev 1. */
-#define XBE_SIZE   3477504u
-#define XBE_CRC32  0x0BD9B5A5u
+/* The executables the generated code was made from. There are two USA
+ * releases, and each has its own program: etm is Rev 1 (XBE version 0x6708),
+ * etm_rev0 the first release (0x6703). Either may carry the "media patch"
+ * that extract-xiso applies when it builds an image, which changes one byte. */
+#define REL_REV1 1
+#define REL_REV0 2
+static const struct { unsigned size; uint32_t crc; int release; } s_xbes[] = {
+    { 3477504u, 0x0BD9B5A5u, REL_REV1 },    /* as on the disc */
+    { 3477504u, 0x26BE236Fu, REL_REV1 },    /* with the media patch */
+    { 3502080u, 0x05C6E17Cu, REL_REV0 },    /* as on the disc */
+    { 3502080u, 0x4CC47E1Eu, REL_REV0 },    /* with the media patch */
+};
+#ifdef ETM_REV0
+#define REL_MINE  REL_REV0
+#define OTHER_EXE "etm"
+#else
+#define REL_MINE  REL_REV1
+#define OTHER_EXE "etm_rev0"
+#endif
 
 #define SECTOR 2048u
 #define PATH_CAP 4096
@@ -110,8 +126,9 @@ static uint32_t crc32_update(uint32_t crc, const uint8_t *p, size_t n)
     return ~crc;
 }
 
-/* 1: the executable this port was made from. 0: another one. -1: unreadable. */
-static int xbe_matches(const char *path)
+/* Which release an executable is: REL_REV1, REL_REV0, 0 for anything else,
+ * -1 if it cannot be read. */
+static int xbe_release(const char *path)
 {
     static uint8_t buf[1 << 16];
     FILE *f = fopen(path, "rb");
@@ -126,7 +143,44 @@ static int xbe_matches(const char *path)
         total += n;
     }
     fclose(f);
-    return total == XBE_SIZE && crc == XBE_CRC32;
+    for (n = 0; n < sizeof s_xbes / sizeof s_xbes[0]; n++)
+        if (total == s_xbes[n].size && crc == s_xbes[n].crc)
+            return s_xbes[n].release;
+    return 0;
+}
+
+/* 1: an executable this port has a program for. 0: another one. -1: unreadable. */
+static int xbe_matches(const char *path)
+{
+    int r = xbe_release(path);
+    return r < 0 ? -1 : r > 0;
+}
+
+int etm_release_handoff_args(const char *xbe_path, char **argv)
+{
+    char exe[PATH_CAP];
+    char *slash;
+    ssize_t n;
+    int r = xbe_release(xbe_path);
+
+    if (r <= 0 || r == REL_MINE)
+        return -1;
+    n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (n > 0) {
+        exe[n] = 0;
+        slash = strrchr(exe, '/');
+        if (slash && (size_t)(slash + 1 - exe) + sizeof OTHER_EXE <= sizeof exe) {
+            strcpy(slash + 1, OTHER_EXE);
+            fflush(NULL);
+            execv(exe, argv);           /* returns only if it could not start */
+        }
+    }
+    fprintf(stderr, r == REL_REV0
+            ? "This copy of the game is the first USA release. The program that plays it,\n"
+              "etm_rev0, should be in the same folder as etm and is not there.\n"
+            : "This copy of the game is the USA Rev 1 release. The program that plays it,\n"
+              "etm, should be in the same folder as etm_rev0 and is not there.\n");
+    return 5;
 }
 
 static void remove_tree(const char *dir)
@@ -396,12 +450,12 @@ static int iso_extract(const char *iso_path, const char *out_dir)
     for (i = 0; i < iso.count; i++) {
         total += iso.files[i].size;
         if (!strcasecmp(iso.files[i].rel, "default.xbe"))
-            have_xbe = iso.files[i].size == XBE_SIZE;
+            have_xbe = iso.files[i].size == s_xbes[0].size || iso.files[i].size == s_xbes[2].size;
     }
     if (!have_xbe) {
         iso_close(&iso);
-        say("wrong-input game That disc image is not the USA release (Rev 1) of Enter the Matrix, "
-            "which is the one this port was made from.\n");
+        say("wrong-input game That disc image is not a USA release of Enter the Matrix (the first "
+            "release or Rev 1), which are the ones this port was made from.\n");
         return 3;
     }
     if (!statvfs(s_data, &vfs)
@@ -499,8 +553,8 @@ static int prepare(void)
         }
         say("progress 0.2 Checking your copy\n");
         if (xbe_matches(xbe) != 1) {
-            say("wrong-input game That is not the USA release (Rev 1) of Enter the Matrix, "
-                "which is the one this port was made from.\n");
+            say("wrong-input game That is not a USA release of Enter the Matrix (the first "
+                "release or Rev 1), which are the ones this port was made from.\n");
             return 3;
         }
         unlink(marker);
@@ -531,8 +585,8 @@ static int prepare(void)
     say("progress 0.99 Checking the unpacked game\n");
     if (!find_xbe(out, xbe) || xbe_matches(xbe) != 1) {
         remove_tree(out);
-        say("wrong-input game That disc image is not the USA release (Rev 1) of Enter the Matrix, "
-            "which is the one this port was made from.\n");
+        say("wrong-input game That disc image is not a USA release of Enter the Matrix (the first "
+            "release or Rev 1), which are the ones this port was made from.\n");
         return 3;
     }
     if (!prepared_write(1, s_game, size)) {

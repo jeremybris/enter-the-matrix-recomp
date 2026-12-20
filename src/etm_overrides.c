@@ -122,9 +122,17 @@ ETM_WINAPI(void *) CreateThread(void *, size_t, etm_dword (ETM_STDCALL *)(void *
                                 void *, etm_dword, etm_dword *);
 
 #define FE_PTR          0x0037C820u    /* global: the front-end object */
-#define FE_SCREEN       0x20u          /* 8: Options */
+#define FE_SCREEN       0x20u          /* which screen; Options is FE_SCREEN_OPTIONS */
 #define FE_STATE        0x24u          /* 1: the Options list is live */
+#ifdef ETM_REV0
+#define FE_SCREEN_OPTIONS 7u           /* seen in the running game, as 8 was in Rev 1 */
+#define FE_OPTIONS_PICK 0xC8Cu         /* row last accepted on Options */
+#define FE_INTRO_STEP   0x6428u        /* which logo movie the first screen is on */
+#else
+#define FE_SCREEN_OPTIONS 8u
 #define FE_OPTIONS_PICK 0xC90u         /* row last accepted on Options */
+#define FE_INTRO_STEP   0x642Cu        /* which logo movie the first screen is on */
+#endif
 #define SET_WIDESCREEN  0x00376FDCu    /* settings: widescreen (HUD layout) */
 #define OPTIONS_SELECT_RET 0x00157B9Fu /* Options builder, after its Select */
 
@@ -143,7 +151,7 @@ static etm_dword ETM_STDCALL recomp_watch(void *unused)
         uint32_t fe = MEM32(FE_PTR);
         uint32_t wide = recomp_settings()->widescreen ? 1u : 0u;
 
-        if (fe && MEM32(fe + FE_SCREEN) == 8 && MEM32(fe + FE_STATE) == 1
+        if (fe && MEM32(fe + FE_SCREEN) == FE_SCREEN_OPTIONS && MEM32(fe + FE_STATE) == 1
             && MEM32(fe + FE_OPTIONS_PICK) == 4) {
             MEM32(fe + FE_OPTIONS_PICK) = 5;
             recomp_menu_open();
@@ -200,7 +208,15 @@ ETM_WINAPI(void) ExitProcess(unsigned int code);
  * there). A count that drops by a few with the same weapon in the same hands
  * is a shot or a burst; anything else (a reload, a new weapon, a new level)
  * only resets what is remembered. Checked once a frame. */
+#ifndef ETM_REV0
 #define PLAYER_ACTOR   0x00386808u
+#else
+/* Nothing in the code names this one, so tools/revmap.py cannot place it. It
+ * is 0x380 into an object the code does name, which is at 0x003A7A08 in the
+ * first release; in the running game that word points at the player and the
+ * rounds found from it are the ones on screen. */
+#define PLAYER_ACTOR   0x003A7D88u
+#endif
 #define ACTOR_WEAPON   0x3E8u
 #define WEAPON_ROUNDS  0x60u
 void xbox_InputRumblePulse(unsigned left, unsigned right, unsigned ms);
@@ -213,6 +229,7 @@ static int guest_ptr_ok(uint32_t p)
 static void shot_rumble(void)
 {
     static uint32_t last_actor, last_weapon, last_rounds;
+#ifdef PLAYER_ACTOR
     uint32_t actor = MEM32(PLAYER_ACTOR), weapon, rounds;
 
     if (!guest_ptr_ok(actor)) {
@@ -232,6 +249,7 @@ static void shot_rumble(void)
         xbox_InputRumblePulse(0xC000u, 0x6000u, 130u);
     }
     last_actor = actor; last_weapon = weapon; last_rounds = rounds;
+#endif
 }
 
 static void quit_check(void)
@@ -566,7 +584,12 @@ void sub_0020D390(void)
      * Chinese is the Traditional set, as the console's own Chinese was: the
      * disc's Simplified text is there, but its menu font lacks many of the
      * characters and they draw as blanks. */
+#ifdef ETM_REV0
+    /* The first release has no Simplified Chinese set, so Portuguese is 8. */
+    static const uint8_t game_of_xbox[10] = { 0, 0, 5, 3, 1, 2, 4, 6, 7, 8 };
+#else
     static const uint8_t game_of_xbox[10] = { 0, 0, 5, 3, 1, 2, 4, 6, 7, 9 };
+#endif
     int x = recomp_xbox_language();
     uint32_t lang = x >= 0 && x < 10 ? game_of_xbox[x] : 0;
 
@@ -612,7 +635,7 @@ void sub_001550D0(void)
         MEM8(0x00384F30u) = 0;
     }
     if (MEM32(fe + 0x24) == 0) {               /* first call: start at step 1 */
-        MEM32(fe + 0x642C) = 1;
+        MEM32(fe + FE_INTRO_STEP) = 1;
         MEM32(fe + 0x24) = 1;
     } else if (recomp_settings()->skip_intro) {
         ecx = fe;

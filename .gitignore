@@ -61,3 +61,7 @@ tools/*.obj
 
 # Release zips
 dist/
+
+# Generated code for the first USA release
+src/recomp/gen_rev0/
+build_rev0/

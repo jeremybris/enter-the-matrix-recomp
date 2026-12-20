@@ -51,12 +51,24 @@ add_subdirectory(${XBOXRECOMP_DIR} ${CMAKE_BINARY_DIR}/xboxrecomp)
 # without a manual re-configure. A plain GLOB is evaluated once at configure
 # time, so a newly generated file (an extra chunk, recomp_stubs_unresolved.c)
 # is silently left out of the build and shows up as unresolved externals.
-file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "src/recomp/gen/*.c")
+# Two releases of the game can be built, each from its own executable and so
+# with its own generated code. ETM_REV0 builds the first USA release (XBE
+# version 0x6703) as etm_rev0; the default is USA Rev 1 (0x6708) as etm.
+# The first release's hooks are a translated copy of src/etm_overrides.c,
+# written into its gen folder by tools/rev0_overrides.py (see regen.ps1).
+option(ETM_REV0 "Build for the first USA release instead of Rev 1" OFF)
+if(ETM_REV0)
+    set(ETM_GEN gen_rev0)
+    set(ETM_TARGET etm_rev0)
+else()
+    set(ETM_GEN gen)
+    set(ETM_TARGET etm)
+endif()
+file(GLOB RECOMP_GEN_SOURCES CONFIGURE_DEPENDS "src/recomp/${ETM_GEN}/*.c")
 
 # Core game sources
 set(GAME_SOURCES
     src/recomp_manual.c
-    src/etm_overrides.c
     # Add game-specific sources here, e.g.:
     # src/asset_loader.c
     # src/custom_renderer.c
@@ -68,22 +80,29 @@ set(GAME_SOURCES
 #   src/recomp/recomp_dispatch.h     - binary search dispatch table
 #   src/recomp/recomp_types.h        - register model, ICALL macros, MEM helpers
 
+if(NOT ETM_REV0)
+    list(APPEND GAME_SOURCES src/etm_overrides.c)
+endif()
 if(WIN32)
     list(APPEND GAME_SOURCES src/main.c src/launcher_support.c)
 else()
     list(APPEND GAME_SOURCES src/main_posix.c src/launcher_support_posix.c)
 endif()
 
-add_executable(${PROJECT_NAME} WIN32
+add_executable(${ETM_TARGET} WIN32
     ${GAME_SOURCES}
     ${RECOMP_GEN_SOURCES}
 )
+if(ETM_REV0)
+    target_compile_definitions(${ETM_TARGET} PRIVATE ETM_REV0)
+endif()
 
 # Link against the xboxrecomp umbrella target (all 6 runtime libraries)
-target_link_libraries(${PROJECT_NAME} PRIVATE xboxrecomp)
+target_link_libraries(${ETM_TARGET} PRIVATE xboxrecomp)
 
 # Include paths for generated recomp headers
-target_include_directories(${PROJECT_NAME} PRIVATE
+target_include_directories(${ETM_TARGET} PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/${ETM_GEN}
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/recomp
     ${XBOXRECOMP_DIR}/include
@@ -92,7 +111,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
 
 # Windows SDK libraries needed at link time
 if(WIN32)
-target_link_libraries(${PROJECT_NAME} PRIVATE
+target_link_libraries(${ETM_TARGET} PRIVATE
     d3d11
     dxgi
     dxguid
@@ -107,23 +126,23 @@ else()
     # on wrapping signed overflow and on reading memory through any type, so
     # both are made defined. -O1 keeps the 95 MB of generated code buildable
     # on an ordinary machine. -rdynamic lets the crash report name functions.
-    file(GLOB_RECURSE _etm_gen "${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/gen/*.c")
-    target_compile_options(${PROJECT_NAME} PRIVATE -fwrapv -fno-strict-aliasing -w)
+    file(GLOB_RECURSE _etm_gen "${CMAKE_CURRENT_SOURCE_DIR}/src/recomp/${ETM_GEN}/recomp_*.c")
+    target_compile_options(${ETM_TARGET} PRIVATE -fwrapv -fno-strict-aliasing -w)
     set_source_files_properties(${_etm_gen} PROPERTIES COMPILE_OPTIONS "-O1")
     # The software renderer lives in the toolkit's kernel library and is the
     # frame rate: build it as the Windows build does (/Ob3 /arch:AVX2 /fp:fast).
     target_compile_options(xbox_kernel PRIVATE -O3 -mavx2 -mfma -ffast-math -fno-finite-math-only)
-    target_link_options(${PROJECT_NAME} PRIVATE -rdynamic)
-    target_link_libraries(${PROJECT_NAME} PRIVATE m pthread)
+    target_link_options(${ETM_TARGET} PRIVATE -rdynamic)
+    target_link_libraries(${ETM_TARGET} PRIVATE m pthread)
 endif()
 
 # MSVC-specific: large address aware, increase section limit for big generated files
 if(MSVC)
-    target_link_options(${PROJECT_NAME} PRIVATE
+    target_link_options(${ETM_TARGET} PRIVATE
         /LARGEADDRESSAWARE
     )
     # The generated code files can be very large. Increase object file section limit.
-    target_compile_options(${PROJECT_NAME} PRIVATE /bigobj)
+    target_compile_options(${ETM_TARGET} PRIVATE /bigobj)
 endif()
 
 # ── Game-specific additions ─────────────────────────────────────
@@ -132,13 +151,13 @@ endif()
 # Examples:
 #
 # # Custom texture loader for your game's format
-# target_sources(${PROJECT_NAME} PRIVATE src/texture_loader.c)
+# target_sources(${ETM_TARGET} PRIVATE src/texture_loader.c)
 #
 # # If your game uses RenderWare, you may need a RW bridge layer
-# target_sources(${PROJECT_NAME} PRIVATE src/rw_bridge.c)
+# target_sources(${ETM_TARGET} PRIVATE src/rw_bridge.c)
 #
 # # Additional compile definitions for debugging
-# target_compile_definitions(${PROJECT_NAME} PRIVATE
+# target_compile_definitions(${ETM_TARGET} PRIVATE
 #     ENABLE_ICALL_TRACE=1
 #     VERBOSE_KERNEL_LOG=1
 # )

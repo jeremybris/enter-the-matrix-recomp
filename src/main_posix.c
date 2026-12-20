@@ -31,7 +31,11 @@ extern RECOMP_TLS uint32_t g_eax, g_ecx, g_edx, g_esp;
 extern RECOMP_TLS uint32_t g_ebx, g_esi, g_edi;
 extern ptrdiff_t g_xbox_mem_offset;
 
-#define ETM_ENTRY_POINT 0x0027FC57
+#ifdef ETM_REV0
+#define ETM_ENTRY_POINT 0x00288C7F     /* first USA release */
+#else
+#define ETM_ENTRY_POINT 0x0027FC57     /* USA Rev 1 */
+#endif
 #define ETM_GAME_DIR    "game"
 
 extern void xbe_entry_point(void);
@@ -230,6 +234,9 @@ int main(int argc, char **argv)
         }
     }
     xbe_in(s_game_dir[0] ? s_game_dir : ETM_GAME_DIR, s_xbe_path, sizeof s_xbe_path);
+    rc = etm_release_handoff_args(s_xbe_path, argv);    /* the other USA release */
+    if (rc >= 0)
+        return rc;
 
     /* The runtime switches this title needs, unless the environment already
      * says otherwise (main.c says what each is for). */

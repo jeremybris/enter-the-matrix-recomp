@@ -22,7 +22,12 @@ switch ($Cmd) {
     $env:RECOMP_FB_DUMP = Join-Path $shots 'live_'
     $env:RECOMP_FB_DUMP_FLIPS = $trigger
     $env:RECOMP_PB_REPORT_MS = '600000'
-    $p = Start-Process -FilePath (Join-Path $etm 'build\etm.exe') -WorkingDirectory $etm `
+    # LIVE_EXE / LIVE_GAME: another program and game folder, e.g. the first release:
+    #   $env:LIVE_EXE='build_rev0\etm_rev0.exe'; $env:LIVE_GAME='..\game_files_rev0'
+    $exe = Join-Path $etm $(if ($env:LIVE_EXE) { $env:LIVE_EXE } else { 'build\etm.exe' })
+    $more = @{}
+    if ($env:LIVE_GAME) { $more.ArgumentList = '--game=' + (Resolve-Path (Join-Path $etm $env:LIVE_GAME)).Path }
+    $p = Start-Process -FilePath $exe -WorkingDirectory $etm @more `
         -RedirectStandardOutput (Join-Path $etm 'live_out.txt') `
         -RedirectStandardError (Join-Path $etm 'live_err.txt') -PassThru -WindowStyle Hidden
     [IO.File]::WriteAllText($pidfile, "$($p.Id)")

@@ -83,7 +83,11 @@ extern ptrdiff_t g_xbox_mem_offset;
  * TODO: Set these from your xbe_parser output.
  * Run: py -3 -m tools.xbe_parser game/default.xbe
  */
-#define YOUR_GAME_ENTRY_POINT   0x0027FC57  /* XBE entry point VA */
+#ifdef ETM_REV0
+#define YOUR_GAME_ENTRY_POINT   0x00288C7F  /* XBE entry point VA, first USA release */
+#else
+#define YOUR_GAME_ENTRY_POINT   0x0027FC57  /* XBE entry point VA, USA Rev 1 */
+#endif
 #define YOUR_GAME_XBE_PATH      "game\\Default.xbe"
 #define YOUR_GAME_DIR            "game"
 
@@ -362,6 +366,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
                 }
             }
         }
+    }
+    if (!game_dir[0]) {
+        int rc = etm_release_handoff(xbe_path);     /* the other USA release */
+        if (rc >= 0)
+            return rc;
     }
     /* The runtime switches this title needs (see env.ps1), unless the
      * environment already says otherwise. Without them there is no picture,
