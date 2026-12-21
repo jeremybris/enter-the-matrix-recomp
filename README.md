@@ -1,3 +1,5 @@
+A fork of https://github.com/TheRealAfsan/Enter-the-Matrix-Remastered . Includes all the same features, but also includes expetimental graphical and gameplay features, that are turned off by default, that the original author refused to accept. Also, includes support for alternative versions of the game.
+
 # Enter the Matrix (Xbox) — static recompilation for Windows and Linux
 
 A PC port of the original Xbox release of *Enter the Matrix*, made by
