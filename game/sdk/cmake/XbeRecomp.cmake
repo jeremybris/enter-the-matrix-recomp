@@ -98,8 +98,23 @@ set_source_files_properties(${XBE_SDK_DIR}/runtime/core/input.cpp PROPERTIES INC
 # release leaves it out and the executable builds it from the player's xbe (runtime/app/game_code.cpp, which compiles
 # with the same flags). Expects assets/<xbe> and the config's out = "generated/<game_dir>". At run time the game may be
 # a disc image instead.
+# LOCAL (ETM): a second release of the same xbe is another image. Its options, after the five arguments:
+#   CONFIG_FILE <file>  the config, in place of config/<config>
+#   XBE_FILE <file>     the xbe, in place of assets/<xbe>
+#   SOURCES <files>     the hooks, in place of src/<game_dir>/*.cpp
+#   DEFINES <names>     compile definitions of the executable
+#   DEPENDS <targets>   what makes CONFIG_FILE and SOURCES
 function(add_xbe_image target xbe config partitions game_dir)
+    cmake_parse_arguments(ARG "" "CONFIG_FILE;XBE_FILE" "SOURCES;DEFINES;DEPENDS" ${ARGN})
     set(GEN ${CMAKE_CURRENT_SOURCE_DIR}/generated/${game_dir})
+    set(xbe_file ${CMAKE_CURRENT_SOURCE_DIR}/assets/${xbe})
+    if(ARG_XBE_FILE)
+        set(xbe_file ${ARG_XBE_FILE})
+    endif()
+    set(recomp_args config/${config})
+    if(ARG_CONFIG_FILE)
+        set(recomp_args ${ARG_CONFIG_FILE} ${xbe_file} ${GEN})
+    endif()
     set(GEN_SOURCES ${GEN}/x86_func_mapping.cpp)
     math(EXPR last "${partitions} - 1")
     foreach(i RANGE ${last})
@@ -110,23 +125,28 @@ function(add_xbe_image target xbe config partitions game_dir)
         OUTPUT ${GEN}/codegen.stamp
         BYPRODUCTS ${GEN_SOURCES} ${GEN}/x86_recomp_shared.h ${GEN}/image_symbols.h ${GEN}/hook_exports.h
                    ${GEN}/exports.def ${GEN}/imports.def ${GEN}/code.lib
-        COMMAND xbe_recomp config/${config} --xdk ${XBE_SDK_DIR}/xdk
+        COMMAND xbe_recomp ${recomp_args} --xdk ${XBE_SDK_DIR}/xdk
         COMMAND ${XBE_LLVM_BIN}/lld-link.exe /lib /machine:x64 /def:${GEN}/imports.def /out:${GEN}/code.lib
         COMMAND ${CMAKE_COMMAND} -E touch ${GEN}/codegen.stamp
-        DEPENDS xbe_recomp ${configs} ${CMAKE_CURRENT_SOURCE_DIR}/assets/${xbe}
+        DEPENDS xbe_recomp ${configs} ${xbe_file} ${ARG_CONFIG_FILE} ${ARG_DEPENDS}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         COMMENT "Recompiling ${xbe}"
         VERBATIM)
     add_custom_target(recompile_${target} DEPENDS ${GEN}/codegen.stamp)
     file(GLOB GAME_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/${game_dir}/*.cpp)
+    if(ARG_SOURCES)
+        set(GAME_SOURCES ${ARG_SOURCES})
+    endif()
     # the xbe's SHA-1: the executable checks the game it finds is the release it was made from
-    set(xbe_file ${CMAKE_CURRENT_SOURCE_DIR}/assets/${xbe})
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${xbe_file})
     file(SHA1 ${xbe_file} xbe_sha1)
     set(XBE_HASH ${CMAKE_CURRENT_BINARY_DIR}/${target}_xbe.cpp)
     file(CONFIGURE OUTPUT ${XBE_HASH} CONTENT "extern const char kImageSha1[] = \"${xbe_sha1}\";\n")
     add_executable(${target} WIN32 ${XBE_RUNTIME_SOURCES} ${XBE_HOST_SOURCES} ${GAME_SOURCES} ${XBE_IMGUI_SOURCES} ${XBE_HASH})
-    add_dependencies(${target} recompile_${target} compiler_files)
+    add_dependencies(${target} recompile_${target} compiler_files ${ARG_DEPENDS})
+    if(ARG_DEFINES)
+        target_compile_definitions(${target} PRIVATE ${ARG_DEFINES})
+    endif()
     # the import library of what the executable exports to its DLL goes to the compiler folder
     set_target_properties(${target} PROPERTIES ENABLE_EXPORTS ON ARCHIVE_OUTPUT_DIRECTORY ${XBE_COMPILER_DIR})
     target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${XBE_SDK_DIR}/runtime ${GEN})

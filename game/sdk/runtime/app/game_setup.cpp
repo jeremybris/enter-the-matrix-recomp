@@ -173,6 +173,11 @@ bool Code(const fs::path& path) {
 bool Run(const fs::path& path, bool integrity, bool remember) {
     Set(&Snapshot::file, Mark::Running, "Looking at " + PathText(path.filename()) + "...");
     const GameProbe probe = CheckGamePath(path);
+    // LOCAL (ETM): the other USA release is remembered for the other executable, which the launcher then starts
+    if (probe.state == 3) {
+        Set(&Snapshot::file, RememberGamePath(path) ? Mark::Done : Mark::Failed, probe.detail, 1);
+        return false;
+    }
     Set(&Snapshot::file, probe.state == 1 ? Mark::Done : Mark::Failed, probe.state == 1 ? probe.name : probe.detail, 1);
     if (probe.state != 1) return false;
     if (integrity && !Integrity(path)) return false;
@@ -268,6 +273,11 @@ int RunPrepare() {
     if (game.empty()) {
         Say("The setup step was not given the game file.");
         return 1;
+    }
+    // LOCAL (ETM): the other USA release is prepared by its own executable
+    if (CheckGamePath(fs::path(game)).state == 3) {
+        const int code = RunSibling(true);
+        if (code >= 0) return code;
     }
     Choose(fs::path(game));
     Snapshot s;

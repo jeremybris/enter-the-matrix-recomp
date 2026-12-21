@@ -775,7 +775,11 @@ private:
         };
         const bool had = blur_have_ && blur_frame_ + 1 == presents_;
         blur_have_ = false;
+#ifdef ETM_REV0  // the first USA release (config/rev0_map.txt)
+        const uint32_t level = kernel::R32(0x38EF68), game = kernel::R32(0x38EE88), camera = kernel::R32(0x38ECC8);
+#else
         const uint32_t level = kernel::R32(0x376FD0), game = kernel::R32(0x376EF0), camera = kernel::R32(0x376D30);
+#endif
         if (!level || !game || !camera) return false;
         // on foot, no cutscene, the normal third person camera
         if (kernel::R32(level + 0xF8) != 0 || kernel::R32(game + 0x170) != 0 || kernel::R32(camera + 0x2D4) != 2)

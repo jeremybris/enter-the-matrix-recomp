@@ -44,6 +44,12 @@ namespace {
 constexpr uint32_t kPlayerActor = 0x386808, kActorWeapon = 0x3E8, kWeaponRounds = 0x60;
 constexpr uint32_t kInterval = 0x33D734, kNominal = 0x376430, kBlanks = 0x38730C, kLast = 0x3874C0;
 constexpr uint32_t kFrontEnd = 0x37C820, kOptionsReturn = 0x157B9F, kAddElement = 0x148ED0;
+// the first USA release has one front end screen less before Options, and the front end's later fields 4 lower
+#ifdef ETM_REV0
+constexpr uint32_t kOptionsScreen = 7, kOptionsPick = 0xC8C;
+#else
+constexpr uint32_t kOptionsScreen = 8, kOptionsPick = 0xC90;
+#endif
 constexpr uint32_t kNoLimit = 999;
 
 bool Pointer(uint32_t p) { return p >= 0x10000 && p < 0x03FFF000 && !(p & 3); }
@@ -148,8 +154,8 @@ bool GameFrameRate() {
 
 void RecompRow() {
     const uint32_t fe = kernel::R32(kFrontEnd);
-    if (!Pointer(fe) || kernel::R32(fe + 0x20) != 8 || kernel::R32(fe + 0x24) != 1 || kernel::R32(fe + 0xC90) != 4) return;
-    kernel::W32(fe + 0xC90, 5);
+    if (!Pointer(fe) || kernel::R32(fe + 0x20) != kOptionsScreen || kernel::R32(fe + 0x24) != 1 || kernel::R32(fe + kOptionsPick) != 4) return;
+    kernel::W32(fe + kOptionsPick, 5);
     LOGR("etm: Options > Recomp: launcher");
     app::OpenLauncherOverGame();
 }

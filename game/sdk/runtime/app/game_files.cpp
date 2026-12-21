@@ -21,6 +21,7 @@
 #include "image_symbols.h"
 #include "kernel/crypto.h"
 #include "kernel/disc.h"
+#include "xbe/xbe.h"
 
 extern const char kImageSha1[];  // the xbe recompiled into this executable, written by CMake
 
@@ -81,7 +82,58 @@ void Settle(std::vector<uint8_t>& xbe) {
     xbe = std::move(patched);
 }
 
+// LOCAL (ETM): the two USA releases have an executable each, built from the same sources (CMakeLists.txt). The one
+// that finds the other's game starts the other and stays as its parent. A release is told by its entry point.
+#ifdef ETM_REV0
+constexpr wchar_t kSiblingExe[] = L"EnterTheMatrix.exe";
+constexpr uint32_t kSiblingEntry = 0x27FC57;
+constexpr char kThisRelease[] = "first release", kSiblingRelease[] = "Rev 1";
+#else
+constexpr wchar_t kSiblingExe[] = L"EnterTheMatrixRev0.exe";
+constexpr uint32_t kSiblingEntry = 0x288C7F;
+constexpr char kThisRelease[] = "Rev 1", kSiblingRelease[] = "first release";
+#endif
+
+// the xbe is the other release's and its executable is here; never in a process the other executable started
+bool SiblingRuns(const std::vector<uint8_t>& xbe) {
+    if (GetEnvironmentVariableW(L"ETM_HANDOVER", nullptr, 0)) return false;
+    xbe::Image image;
+    std::string error;
+    std::error_code ec;
+    return image.Parse(xbe, error) && image.entry == kSiblingEntry && fs::exists(ExeDir() / kSiblingExe, ec);
+}
+
 }  // namespace
+
+int RunSibling(bool wait) {
+    std::wstring command = L"\"" + (ExeDir() / kSiblingExe).wstring() + L"\"";
+    // this executable's arguments, after its own name
+    const wchar_t* args = GetCommandLineW();
+    if (*args == L'"') {
+        for (args++; *args && *args != L'"'; args++) {}
+        if (*args) args++;
+    } else {
+        while (*args && *args != L' ') args++;
+    }
+    command += args;
+    SetEnvironmentVariableW(L"ETM_HANDOVER", L"1");
+    STARTUPINFOW si{sizeof si};
+    PROCESS_INFORMATION pi{};
+    LOGR("Game: the %s of the game, starting %ls", kSiblingRelease, kSiblingExe);
+    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, ExeDir().c_str(), &si, &pi)) {
+        LOGE("Game: %ls could not be started, error %lu", kSiblingExe, GetLastError());
+        SetEnvironmentVariableW(L"ETM_HANDOVER", nullptr);
+        return -1;
+    }
+    DWORD code = 0;
+    if (wait) {
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        GetExitCodeProcess(pi.hProcess, &code);
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return int(code);
+}
 
 std::string Sha1(const std::vector<uint8_t>& data) {
     alignas(8) uint8_t ctx[128];
@@ -206,7 +258,13 @@ GameProbe CheckGamePath(const fs::path& path) {
     LOGR("Game check: %s sha1 %s%s", PathText(path).c_str(), sha.c_str(), right ? "" : ", not this release");
     if (right) {
         r.state = 1;
-        r.detail = "Enter the Matrix, Xbox, USA (Rev 1). Ready to play.";
+        r.detail = std::string("Enter the Matrix, Xbox, USA (") + kThisRelease + "). Ready to play.";
+        return r;
+    }
+    // LOCAL (ETM): the other USA release, which the other executable runs
+    if (SiblingRuns(game.xbe)) {
+        r.state = 3;
+        r.detail = std::string("Enter the Matrix, Xbox, USA (") + kSiblingRelease + "). Ready to play.";
         return r;
     }
     // the title ID in the xbe's certificate tells another release of this game from another game
@@ -217,8 +275,8 @@ GameProbe CheckGamePath(const fs::path& path) {
         if (const uint64_t at = uint64_t(cert) - base + 8; cert >= base && at + 4 <= game.xbe.size()) std::memcpy(&title, &game.xbe[size_t(at)], 4);
     }
     r.state = title == 0x49470022 ? 2 : 0;
-    r.detail = r.state == 2 ? "That is Enter the Matrix for Xbox, but a different release. This port needs the USA version, Rev 1."
-                            : "That is an Xbox disc, but not the USA version (Rev 1) of Enter the Matrix.";
+    r.detail = r.state == 2 ? "That is Enter the Matrix for Xbox, but a different release. This port needs a USA version (the first release or Rev 1)."
+                            : "That is an Xbox disc, but not a USA version of Enter the Matrix.";
     return r;
 }
 
@@ -241,7 +299,7 @@ GameProbe ProbeGame() {
     GameProbe other;
     for (const fs::path& t : tries) {
         GameProbe r = CheckGamePath(t);
-        if (r.state == 1) return r;
+        if (r.state == 1 || r.state == 3) return r;
         if (r.state == 2 && other.state == 0) other = r;
     }
     if (other.state) return other;
@@ -315,6 +373,11 @@ bool FindGame(GameFiles& game) {
     if (other_name.empty()) {
         MessageBoxW(nullptr, kGame.missing, kGame.short_title, MB_ICONERROR);
         return false;
+    }
+    // LOCAL (ETM): the other USA release goes to its own executable
+    if (SiblingRuns(other.xbe)) {
+        const int code = RunSibling(true);
+        if (code >= 0) ExitProcess(UINT(code));
     }
     std::wstring text = other_name.filename().wstring() +
                         L" is a different release of the game than this build was made from, and will most likely "

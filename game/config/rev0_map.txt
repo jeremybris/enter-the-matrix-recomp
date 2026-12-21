@@ -1,0 +1,418 @@
+# Addresses of the USA Rev 1 default.xbe that the sources and config/game.toml name, and where the same thing is in
+# the first USA release. tools/rev0/rev0_sources.cpp applies it when the second executable is built. Made with
+# scripts/revmap.py, which matches functions by their instructions; the note says how each was found. "=" marks a
+# plain number that only looks like an address.
+# rev1    rev0      how
+0001A44F  0001A63F  in sub_0001A33D
+0001A459  0001A649  in sub_0001A33D
+0001C000  =         a number, not an address
+00020000  =         a number, not an address
+00020001  =         a number, not an address
+00040000  =         a number, not an address
+00080000  =         a number, not an address
+000E5320  000E63F0  function
+000E9D70  000EAD60  function
+0010FE00  001147F0  function
+0010FFF0  001149E0  function
+001101D0  00114BC0  function
+00110AC0  001154B0  function; its arithmetic differs (no sign change of y), the hook only wraps it
+00110DE0  001157D0  function
+00110E80  00115870  stored at 0x20BFAD, which is 0x21543D in the first release
+00111530  00115EE0  function
+001117F0  001161A0  function
+001141B0  00118B60  function; other text numbers in it, the hook only wraps it
+00118170  0011CAF0  function
+001185E0  0011CF80  function; its layout arithmetic differs, the hook only wraps it
+00118730  0011D0A0  function
+00119320  0011DC90  function
+001198B0  0011E220  function
+0011AE50  0011F7C0  function
+0011B720  00120000  function
+0011B870  00120150  function; only the jump table after it differs
+0011C850  00121130  function
+0011CCB0  00121590  function
+0011D300  00121BE0  function
+0011D600  00121EE0  function
+00121CF0  00126580  function
+00122360  00126BF0  function
+001229E0  00127270  function
+001233D0  00127C00  function
+00123B90  00128380  function; only the jump table after it differs
+00124310  00128B00  function
+00124630  00128E20  function
+00124E50  00129620  function
+00125060  00129830  function
+00127320  0012BA80  function
+00127EF0  0012C650  function
+00128830  0012CF90  function
+0012A1F0  0012E950  function
+00132AD0  00136F00  function
+00132B00  00136F30  function
+00132CA0  001370D0  function
+00132FA0  001373D0  function
+001332F0  00137720  function
+00134150  00138580  function
+00138890  0013CCA0  function
+001415EC  001459DC  in sub_00141520
+00141C37  00146027  in sub_00141520
+00141D29  00146119  in sub_00141C80
+00141D32  00146122  in sub_00141C80
+00141D8B  0014617B  in sub_00141C80
+00142AF0  00146EF0  function
+001450C0  001494C0  function
+00145890  00149C90  function
+00148A00  0014CDC0  function
+00148DE0  0014D1A0  function
+00148ED0  0014D290  function
+0014ED50  00153370  function
+00153380  00157530  called by 3 of 3 matched calls; same code with the front end's fields 4 lower
+001550D0  00159400  function; one front end field 4 lower
+00155155  00159485  in sub_001550D0
+00157B9F  0015BE78  Options builder, after its Select: found by the call and the code before it
+00158450  0015CAA0  function; front end fields 4 lower, screen numbers one lower
+00159440  00160A50  function
+00159B50  00161160  function
+00177D00  0017F0D0  function
+00178500  0017F8D0  function
+00179160  00180530  function
+0017A9D0  00181DA0  function
+0017CFF0  001843C0  function
+0017DD30  00185100  function
+0017F4EC  001868BC  in sub_0017F1E0
+00180028  001873F8  in sub_0017F76A
+00180062  00187432  in sub_0017F76A
+00186210  0018D5E0  function
+001864B0  0018D880  function
+0018A0C0  00191490  function
+00193190  0019A560  function
+00194E6C  0019C23C  in sub_00194D80
+00198940  0019FD10  function
+00199259  001A0629  in sub_00199110
+001B4FD8  001BC3A8  in sub_001B4FB0
+001B4FDA  001BC3AA  in sub_001B4FB0
+001B7950  001BED20  function
+001B7BE0  001BEFB0  function
+001B87DC  001C39E0  aligned by instructions in sub_001B8220 (0x1C3430), changed code
+001B8ADF  001C3CE3  target of the je at 0x1B87DF / 0x1C39E3
+001B9FF0  001C26E0  in sub_001B9B60
+001B9FF5  001C26E5  in sub_001B9B60
+001BE9F0  001C7B20  function
+001BEA60  001C7B90  function
+001BEE40  001C7F70  function
+001BEF10  001C8040  called by 1 of 1 matched calls; same code, one call with one argument less
+001BFEC0  001C9070  function
+001C2810  001CB9B0  function
+001C3980  001CCB20  function
+001C3AE0  001CCC80  function
+001C3F16  001CD0B6  in sub_001C3AE0
+001C3F3F  001CD0DF  in sub_001C3AE0
+001C4A59  001CDBA9  in sub_001C4960
+001C4A5B  001CDBAB  in sub_001C4960
+001C5E76  001CEFC6  in sub_001C5D80
+001C7810  001D0C90  function
+001C7E10  001D1280  function
+001C8A70  001D1EE0  function
+001CE2F0  001D7740  function
+001CE39D  001D77ED  in sub_001CE2F0
+001CE3C5  001D7815  in sub_001CE2F0
+001CE3D4  001D7824  in sub_001CE2F0
+001D88A0  001E1D40  function; only the jump table after it differs
+001FA1A0  00203680  function
+001FACB0  00204190  function; one call with one argument less
+00200000  002094C0  function
+002013D0  0020A850  function
+00205560  0020E9B0  function
+00205F43  0020F393  in sub_002055D0
+00206260  0020F6B0  in sub_002055D0
+002074B0  00210900  function
+002091C0  00212640  function
+0020D390  00216820  called by 2 of 2 matched calls; the first release's own language code, the hook only wraps it
+0020F230  00218770  function
+002105E2  00219B22  in sub_002105A0, aligned by instructions
+00210770  00219CB0  function
+002159DC  0021EEC3  the test before the film loop; the count is in ebx there (ebp in Rev 1)
+0022A160  00233160  function
+0022A710  00233710  function
+0027D26C  0028626C  function
+0027E3AD  002873AD  function
+0027FC57  00288C7F  entry point (XBE header)
+00295A4C  0029EA4C  function
+00295A69  0029EA69  function
+002967C4  0029F78C  function
+002969B4  0029F97C  function
+002969D1  0029F999  function
+002CCB03  002D5B03  XDK library code, 0x9000 higher in the first release
+002CCB19  002D5B19  XDK library code, 0x9000 higher in the first release
+002CCB39  002D5B39  XDK library code, 0x9000 higher in the first release
+002CCB7B  002D5B7B  XDK library code, 0x9000 higher in the first release
+002CCB8B  002D5B8B  XDK library code, 0x9000 higher in the first release
+002CCBAA  002D5BAA  XDK library code, 0x9000 higher in the first release
+002CDC7A  002D6C7A  XDK library code, 0x9000 higher in the first release
+002CDCC1  002D6CC1  XDK library code, 0x9000 higher in the first release
+002CDD0F  002D6D0F  XDK library code, 0x9000 higher in the first release
+002CDD76  002D6D76  XDK library code, 0x9000 higher in the first release
+002CDDC3  002D6DC3  XDK library code, 0x9000 higher in the first release
+002CDE0E  002D6E0E  XDK library code, 0x9000 higher in the first release
+002CDE5F  002D6E5F  XDK library code, 0x9000 higher in the first release
+002CDED6  002D6ED6  XDK library code, 0x9000 higher in the first release
+002CDF80  002D6F80  XDK library code, 0x9000 higher in the first release
+002CE81F  002D781F  XDK library code, 0x9000 higher in the first release
+002CE915  002D7915  XDK library code, 0x9000 higher in the first release
+002CE967  002D7967  XDK library code, 0x9000 higher in the first release
+002CE9B9  002D79B9  XDK library code, 0x9000 higher in the first release
+002CEA8B  002D7A8B  XDK library code, 0x9000 higher in the first release
+002CEAA7  002D7AA7  XDK library code, 0x9000 higher in the first release
+002CEAC3  002D7AC3  XDK library code, 0x9000 higher in the first release
+002CEAEA  002D7AEA  XDK library code, 0x9000 higher in the first release
+002CEB11  002D7B11  XDK library code, 0x9000 higher in the first release
+002CEB3B  002D7B3B  XDK library code, 0x9000 higher in the first release
+002CEB53  002D7B53  XDK library code, 0x9000 higher in the first release
+002CEB6F  002D7B6F  XDK library code, 0x9000 higher in the first release
+002CEBAB  002D7BAB  XDK library code, 0x9000 higher in the first release
+002CEBCB  002D7BCB  XDK library code, 0x9000 higher in the first release
+002CEC51  002D7C51  XDK library code, 0x9000 higher in the first release
+002CECA5  002D7CA5  XDK library code, 0x9000 higher in the first release
+002CECC1  002D7CC1  XDK library code, 0x9000 higher in the first release
+002CECDD  002D7CDD  XDK library code, 0x9000 higher in the first release
+002CECF9  002D7CF9  XDK library code, 0x9000 higher in the first release
+002CED15  002D7D15  XDK library code, 0x9000 higher in the first release
+002CED5D  002D7D5D  XDK library code, 0x9000 higher in the first release
+002CED75  002D7D75  XDK library code, 0x9000 higher in the first release
+002CED99  002D7D99  XDK library code, 0x9000 higher in the first release
+002CEDD9  002D7DD9  XDK library code, 0x9000 higher in the first release
+002CEDF9  002D7DF9  XDK library code, 0x9000 higher in the first release
+002CEE15  002D7E15  XDK library code, 0x9000 higher in the first release
+002CEE35  002D7E35  XDK library code, 0x9000 higher in the first release
+002CEE51  002D7E51  XDK library code, 0x9000 higher in the first release
+002CEECC  002D7ECC  XDK library code, 0x9000 higher in the first release
+002CEF49  002D7F49  XDK library code, 0x9000 higher in the first release
+002CEF72  002D7F72  XDK library code, 0x9000 higher in the first release
+002D04CE  002D94CE  XDK library code, 0x9000 higher in the first release
+002D0572  002D9572  XDK library code, 0x9000 higher in the first release
+002D0735  002D9735  XDK library code, 0x9000 higher in the first release
+002D078F  002D978F  XDK library code, 0x9000 higher in the first release
+002D083F  002D983F  XDK library code, 0x9000 higher in the first release
+002D08AA  002D98AA  XDK library code, 0x9000 higher in the first release
+002D0A7D  002D9A7D  XDK library code, 0x9000 higher in the first release
+002D0AD3  002D9AD3  XDK library code, 0x9000 higher in the first release
+002D0AEF  002D9AEF  XDK library code, 0x9000 higher in the first release
+002D0B0B  002D9B0B  XDK library code, 0x9000 higher in the first release
+002D0B27  002D9B27  XDK library code, 0x9000 higher in the first release
+002D0BC0  002D9BC0  XDK library code, 0x9000 higher in the first release
+002D0BE4  002D9BE4  XDK library code, 0x9000 higher in the first release
+002D0C28  002D9C28  XDK library code, 0x9000 higher in the first release
+002D0C5D  002D9C5D  XDK library code, 0x9000 higher in the first release
+002D0CFE  002D9CFE  XDK library code, 0x9000 higher in the first release
+002D0D22  002D9D22  XDK library code, 0x9000 higher in the first release
+002D0D42  002D9D42  XDK library code, 0x9000 higher in the first release
+002D145B  002DA45B  XDK library code, 0x9000 higher in the first release
+002D14AD  002DA4AD  XDK library code, 0x9000 higher in the first release
+002D14C9  002DA4C9  XDK library code, 0x9000 higher in the first release
+002D1994  002DA994  XDK library code, 0x9000 higher in the first release
+002D1F6C  002DAF6C  XDK library code, 0x9000 higher in the first release
+002D1F90  002DAF90  XDK library code, 0x9000 higher in the first release
+002D1FB4  002DAFB4  XDK library code, 0x9000 higher in the first release
+002D1FD4  002DAFD4  XDK library code, 0x9000 higher in the first release
+002D1FF8  002DAFF8  XDK library code, 0x9000 higher in the first release
+002D201C  002DB01C  XDK library code, 0x9000 higher in the first release
+002D2066  002DB066  XDK library code, 0x9000 higher in the first release
+002D209B  002DB09B  XDK library code, 0x9000 higher in the first release
+002D20BF  002DB0BF  XDK library code, 0x9000 higher in the first release
+002D20F4  002DB0F4  XDK library code, 0x9000 higher in the first release
+002D22BA  002DB2BA  XDK library code, 0x9000 higher in the first release
+002D2301  002DB301  XDK library code, 0x9000 higher in the first release
+002D2358  002DB358  XDK library code, 0x9000 higher in the first release
+002F2450  002FB450  XDK library code, 0x9000 higher in the first release
+002F2777  002FB777  XDK library code, 0x9000 higher in the first release
+002F29B0  002FB9B0  XDK library code, 0x9000 higher in the first release
+002F29F0  002FB9F0  XDK library code, 0x9000 higher in the first release
+002F2A30  002FBA30  XDK library code, 0x9000 higher in the first release
+002F2A90  002FBA90  XDK library code, 0x9000 higher in the first release
+002F2B10  002FBB10  XDK library code, 0x9000 higher in the first release
+002F2B60  002FBB60  XDK library code, 0x9000 higher in the first release
+002F2BB0  002FBBB0  XDK library code, 0x9000 higher in the first release
+002F2C50  002FBC50  XDK library code, 0x9000 higher in the first release
+002F2CE0  002FBCE0  XDK library code, 0x9000 higher in the first release
+002F2D60  002FBD60  XDK library code, 0x9000 higher in the first release
+002F2DC0  002FBDC0  XDK library code, 0x9000 higher in the first release
+002F2E30  002FBE30  XDK library code, 0x9000 higher in the first release
+002F2EB0  002FBEB0  XDK library code, 0x9000 higher in the first release
+002F2EF0  002FBEF0  XDK library code, 0x9000 higher in the first release
+002F2F60  002FBF60  XDK library code, 0x9000 higher in the first release
+002F2FD0  002FBFD0  XDK library code, 0x9000 higher in the first release
+002F2FF0  002FBFF0  XDK library code, 0x9000 higher in the first release
+002F3010  002FC010  XDK library code, 0x9000 higher in the first release
+002F30E0  002FC0E0  XDK library code, 0x9000 higher in the first release
+002F3110  002FC110  XDK library code, 0x9000 higher in the first release
+002F3140  002FC140  XDK library code, 0x9000 higher in the first release
+002F31C0  002FC1C0  XDK library code, 0x9000 higher in the first release
+002F3220  002FC220  XDK library code, 0x9000 higher in the first release
+002F3280  002FC280  XDK library code, 0x9000 higher in the first release
+002F32E0  002FC2E0  XDK library code, 0x9000 higher in the first release
+002F3330  002FC330  XDK library code, 0x9000 higher in the first release
+002F3390  002FC390  XDK library code, 0x9000 higher in the first release
+002F3430  002FC430  XDK library code, 0x9000 higher in the first release
+002F3480  002FC480  XDK library code, 0x9000 higher in the first release
+002F34B0  002FC4B0  XDK library code, 0x9000 higher in the first release
+002F3530  002FC530  XDK library code, 0x9000 higher in the first release
+002F3640  002FC640  XDK library code, 0x9000 higher in the first release
+002F36B0  002FC6B0  XDK library code, 0x9000 higher in the first release
+002F3700  002FC700  XDK library code, 0x9000 higher in the first release
+002F4660  002FD660  XDK library code, 0x9000 higher in the first release
+002F48C0  002FD8C0  XDK library code, 0x9000 higher in the first release
+002F4950  002FD950  XDK library code, 0x9000 higher in the first release
+002F4A50  002FDA50  XDK library code, 0x9000 higher in the first release
+002F4B10  002FDB10  XDK library code, 0x9000 higher in the first release
+002F5060  002FE060  XDK library code, 0x9000 higher in the first release
+002F51B0  002FE1B0  XDK library code, 0x9000 higher in the first release
+002F52F0  002FE2F0  XDK library code, 0x9000 higher in the first release
+002F5460  002FE460  XDK library code, 0x9000 higher in the first release
+002F54C0  002FE4C0  XDK library code, 0x9000 higher in the first release
+002F5510  002FE510  XDK library code, 0x9000 higher in the first release
+002F55C0  002FE5C0  XDK library code, 0x9000 higher in the first release
+002F5AC0  002FEAC0  XDK library code, 0x9000 higher in the first release
+002F6070  002FF070  XDK library code, 0x9000 higher in the first release
+002F60A0  002FF0A0  XDK library code, 0x9000 higher in the first release
+002F6220  002FF220  XDK library code, 0x9000 higher in the first release
+002F62F0  002FF2F0  XDK library code, 0x9000 higher in the first release
+002F6E00  002FFE00  XDK library code, 0x9000 higher in the first release
+002F6EB0  002FFEB0  XDK library code, 0x9000 higher in the first release
+002F7370  00300370  XDK library code, 0x9000 higher in the first release
+002F7420  00300420  XDK library code, 0x9000 higher in the first release
+002F7880  00300880  XDK library code, 0x9000 higher in the first release
+002F7C50  00300C50  XDK library code, 0x9000 higher in the first release
+002F7C90  00300C90  XDK library code, 0x9000 higher in the first release
+002F7CD0  00300CD0  XDK library code, 0x9000 higher in the first release
+002F7E50  00300E50  XDK library code, 0x9000 higher in the first release
+002F7FF0  00300FF0  XDK library code, 0x9000 higher in the first release
+002F80A0  003010A0  XDK library code, 0x9000 higher in the first release
+002F8490  00301490  XDK library code, 0x9000 higher in the first release
+002F8660  00301660  XDK library code, 0x9000 higher in the first release
+002F8820  00301820  XDK library code, 0x9000 higher in the first release
+002F8890  00301890  XDK library code, 0x9000 higher in the first release
+002F8950  00301950  XDK library code, 0x9000 higher in the first release
+002F8A20  00301A20  XDK library code, 0x9000 higher in the first release
+002F8A60  00301A60  XDK library code, 0x9000 higher in the first release
+002F8A90  00301A90  XDK library code, 0x9000 higher in the first release
+002F8D30  00301D30  XDK library code, 0x9000 higher in the first release
+002F8D60  00301D60  XDK library code, 0x9000 higher in the first release
+002F92B0  003022B0  XDK library code, 0x9000 higher in the first release
+002F92D0  003022D0  XDK library code, 0x9000 higher in the first release
+002F9500  00302500  XDK library code, 0x9000 higher in the first release
+002F9840  00302840  XDK library code, 0x9000 higher in the first release
+002F99E0  003029E0  XDK library code, 0x9000 higher in the first release
+002F9B30  00302B30  XDK library code, 0x9000 higher in the first release
+002F9B40  00302B40  XDK library code, 0x9000 higher in the first release
+002FA1C0  003031D0  XDK library code, 0x9010 higher in the first release
+002FA370  00303380  XDK library code, 0x9010 higher in the first release
+002FA4F0  00303500  XDK library code, 0x9010 higher in the first release
+002FA690  003036A0  XDK library code, 0x9010 higher in the first release
+002FAC40  00303C50  XDK library code, 0x9010 higher in the first release
+002FAC80  00303C90  XDK library code, 0x9010 higher in the first release
+002FAD20  00303D30  XDK library code, 0x9010 higher in the first release
+002FAD70  00303D80  XDK library code, 0x9010 higher in the first release
+002FADD0  00303DE0  XDK library code, 0x9010 higher in the first release
+002FB000  00304010  XDK library code, 0x9010 higher in the first release
+002FC8B0  003058C0  XDK library code, 0x9010 higher in the first release
+002FC9A0  003059B0  XDK library code, 0x9010 higher in the first release
+002FCC00  00305C10  XDK library code, 0x9010 higher in the first release
+002FD010  00306020  XDK library code, 0x9010 higher in the first release
+002FD770  00306780  XDK library code, 0x9010 higher in the first release
+002FD920  00306930  XDK library code, 0x9010 higher in the first release
+002FDC00  00306C10  XDK library code, 0x9010 higher in the first release
+002FDE30  00306E40  XDK library code, 0x9010 higher in the first release
+002FDF60  00306F70  XDK library code, 0x9010 higher in the first release
+002FE130  00307140  XDK library code, 0x9010 higher in the first release
+002FE300  00307310  XDK library code, 0x9010 higher in the first release
+002FE3F0  00307400  XDK library code, 0x9010 higher in the first release
+002FF6E0  003086F0  XDK library code, 0x9010 higher in the first release
+002FFE40  00308E50  XDK library code, 0x9010 higher in the first release
+00313A28  0031CA38  XDK library code, 0x9010 higher in the first release
+00313BF0  0031CC00  named by 33 of 33 matched instructions
+00313E00  0031CE10  named by 12 of 12 matched instructions
+00315E78  0031EE88  named by 60 of 60 matched instructions
+00315E80  0031EE90  named by 41 of 41 matched instructions
+00315E88  0031EE98  named by 30 of 30 matched instructions
+00316D28  0031FD38  named by 2 of 2 matched instructions
+00316D30  0031FD40  named by 2 of 2 matched instructions
+00316E48  0031FE58  named by 7 of 7 matched instructions
+003170F8  003200F8  XPP section, 0x9000 higher in the first release, same bytes
+00317174  00320174  XPP section, 0x9000 higher in the first release, same bytes
+0031765C  0032065C  XDK library code, 0x9000 higher in the first release
+00318073  00321073  XDK library code, 0x9000 higher in the first release
+003180C9  003210C9  XDK library code, 0x9000 higher in the first release
+003180D5  003210D5  XDK library code, 0x9000 higher in the first release
+003182B3  003212B3  XDK library code, 0x9000 higher in the first release
+0031831F  0032131F  XDK library code, 0x9000 higher in the first release
+00326720  0032F720  named by 60 of 60 matched instructions
+00329214  003321DC  named by 7 of 7 matched instructions
+00329390  00332358  the string "d:\movies\bandai.vid" (the one before it is named by 7 of 7 instructions)
+0032D244  003369D4  named by 27 of 27 matched instructions
+0032DFC8  00337748  named by 1 of 1 matched instructions
+00335560  0033F3E0  named by 2 of 2 matched instructions
+0033556C  0033F3EC  named by 2 of 2 matched instructions
+003396FC  0034354C  named by 3 of 3 matched instructions
+00339BE0  00343A28  the instructions using its neighbours pair up one for one
+0033BF10  00345D58  named by 4 of 4 matched instructions
+0033D734  0034757C  named by 3 of 3 matched instructions
+003699E8  00381980  named by 9 of 9 matched instructions
+003699EC  00381984  named by 7 of 7 matched instructions
+003699F4  0038198C  named by 4 of 4 matched instructions
+003699FC  00381994  named by 5 of 5 matched instructions
+00369A04  0038199C  named by 6 of 6 matched instructions
+00373660  0038B5F8  named by 14 of 14 matched instructions
+00373684  0038B61C  named by 10 of 10 matched instructions
+00373688  0038B620  named by 13 of 13 matched instructions
+00373758  0038B6F0  named by 3 of 3 matched instructions
+00373840  0038B7D8  named by 5 of 5 matched instructions
+003746E0  0038C678  named by 43 of 43 matched instructions
+00375028  0038CFC0  named by 17 of 17 matched instructions
+003750B8  0038D050  named by 24 of 24 matched instructions
+00375AC8  0038DA60  named by 3 of 3 matched instructions
+003763CC  0038E364  named by 2 of 2 matched instructions
+00376430  0038E3C8  named by 23 of 23 matched instructions
+0037649C  0038E434  named by 50 of 50 matched instructions
+003764AC  0038E444  named by 9 of 9 matched instructions
+003764B0  0038E448  named by 7 of 7 matched instructions
+003764B4  0038E44C  named by 15 of 15 matched instructions
+003764B8  0038E450  named by 7 of 7 matched instructions
+003764C4  0038E45C  named by 6 of 6 matched instructions
+003764C8  0038E460  named by 33 of 33 matched instructions
+003764CC  0038E464  named by 16 of 16 matched instructions
+003764D0  0038E468  named by 9 of 9 matched instructions
+00376550  0038E4E8  named by 33 of 33 matched instructions
+0037655C  0038E4F4  named by 13 of 13 matched instructions
+00376560  0038E4F8  named by 13 of 13 matched instructions
+00376578  0038E510  named by 10 of 10 matched instructions
+0037657C  0038E514  named by 7 of 7 matched instructions
+00376A00  0038E998  named by 41 of 41 matched instructions
+00376A04  0038E99C  named by 42 of 42 matched instructions
+00376A44  0038E9DC  named by 1 of 1 matched instructions
+00376A48  0038E9E0  0x376A44 + 4, which 1 instruction names
+00376C44  0038EBDC  named by 17 of 17 matched instructions
+00376C4C  0038EBE4  named by 5 of 5 matched instructions
+00376C6C  0038EC04  named by 5 of 5 matched instructions
+00376CD8  0038EC70  named by 13 of 13 matched instructions
+00376CE0  0038EC78  named by 8 of 8 matched instructions
+00376D30  0038ECC8  named by 55 of 55 matched instructions
+00376D58  0038ECF0  named by 16 of 16 matched instructions
+00376EF0  0038EE88  named by 35 of 35 matched instructions
+00376FD0  0038EF68  named by 45 of 45 matched instructions
+00376FD8  0038EF70  named by 7 of 7 matched instructions
+00376FDC  0038EF74  named by 4 of 4 matched instructions
+00376FE4  0038EF7C  named by 5 of 5 matched instructions
+00377008  0038EFA0  named by 6 of 6 matched instructions
+003770A8  0038F040  named by 1 of 1 matched instructions
+003775A4  0038F53C  0x3775A0 + 4, which 3 of 3 instructions name
+003781F0  00390188  named by 2 of 2 matched instructions
+0037C780  00394718  named by 5 of 5 matched instructions
+0037C820  003947B8  named by 23 of 23 matched instructions
+0037C828  003947C0  named by 4 of 4 matched instructions
+00386480  003A7A00  named by 2 of 2 matched instructions
+00386808  003A7D88  nothing names it: found in the running first release (the old port's map)
+0038730C  003A9F0C  named by 4 of 4 matched instructions
+003873D0  003A9FD0  named by 10 of 10 matched instructions
+00387434  003AA034  named by 5 of 5 matched instructions
+003874C0  003AA0C0  named by 2 of 2 matched instructions
+00397FE0  003BABE0  named by 5 of 5 matched instructions
+0039805C  003BAC5C  named by 11 of 11 matched instructions

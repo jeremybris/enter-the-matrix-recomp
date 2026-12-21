@@ -56,6 +56,10 @@ int Choose() {  // -1: leave the game alone
     }
     if (want == 255) want = Windows();
     if (want > 9 || !HaveBank(want)) want = 0;
+#ifdef ETM_REV0  // the first USA release has no x bank, and b is its language 8
+    if (want == 8) want = 0;
+    else if (want == 9) want = 8;
+#endif
     return int(want);
 }
 }  // namespace

@@ -15,6 +15,13 @@
 
 X86_EXTERN_FUNC(__imp__sub_0022A710);
 
+// how many frames the loop pumps: ebp in Rev 1; the first USA release keeps it in ebx (ebp is the frame number there)
+#ifdef ETM_REV0
+#define FILM_COUNT ctx.ebx
+#else
+#define FILM_COUNT ctx.ebp
+#endif
+
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -103,7 +110,7 @@ void etm_movie_sync(X86Context& ctx, uint8_t*) {
     }
 
     // the game asked for none (PAL cadence skip): leave it
-    if (ctx.ebp == 0) return;
+    if (FILM_COUNT == 0) return;
     // nothing delivered yet: the read is still coming in, the game's own single step until the first frame
     if (!f.started) return;
 
@@ -120,17 +127,17 @@ void etm_movie_sync(X86Context& ctx, uint8_t*) {
     const int64_t done = f.delivered - f.base;
     const int64_t behind = due - done;
     if (behind <= 0) {
-        ctx.ebp = 0;  // ahead of the sound: show this frame once more
+        FILM_COUNT = 0;  // ahead of the sound: show this frame once more
         f.held++;
     } else if (behind == 1) {
-        ctx.ebp = 1;
+        FILM_COUNT = 1;
     } else if (behind - 1 <= MaxDebt()) {
-        ctx.ebp = 2;  // one frame late or more: decode two, the first is never shown
+        FILM_COUNT = 2;  // one frame late or more: decode two, the first is never shown
         f.doubled++;
     } else {
         // a long hitch: the film's sound ran dry too (its packets come with the frames), so making the picture up
         // would leave the sound behind. Forgive it, as the game does.
-        ctx.ebp = 1;
+        FILM_COUNT = 1;
         f.reanchored++;
         Anchor(f, audio);  // the frame pumped now is the anchor frame (done = 1 after it)
     }

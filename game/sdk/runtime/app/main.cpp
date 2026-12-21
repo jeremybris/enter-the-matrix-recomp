@@ -310,6 +310,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (in_game_launcher) log += "-launcher";
     logx::Init((app::ExeDir() / "logs").string(), log, relaunched);
     app::Load();
+    // LOCAL (ETM): the game here is the other USA release: its executable takes over, this one waits as its parent
+    if (!in_game_launcher && app::ProbeGame().state == 3) {
+        const int code = app::RunSibling(true);
+        if (code >= 0) {
+            TerminateProcess(GetCurrentProcess(), UINT(code));
+            return code;
+        }
+    }
     if (std::wcsstr(GetCommandLineW(), L"--prepare")) {  // LOCAL (ETM): RecompLauncher Easy Setup; ends at once, without the game's normal shutdown
         const int code = app::setup::RunPrepare();
         TerminateProcess(GetCurrentProcess(), UINT(code));

@@ -188,12 +188,20 @@ static std::vector<app::Option> EtmOptions() {
 const app::GameInfo app::kGame = {
     .title = L"Enter the Matrix Remastered",
     .short_title = L"Enter the Matrix Remastered",
+#ifdef ETM_REV0  // LOCAL (ETM): the first USA release's executable (CMakeLists.txt)
+    .name = L"EnterTheMatrixRev0",
+#else
     .name = L"EnterTheMatrix",
+#endif
     .log = "etm",
     .settings = "settings.toml",
     .splash = L"splash",
     .missing = L"Put the game in the assets folder: its disc image (.iso), or default.xbe with its folders beside it.",
+#ifdef ETM_REV0
+    .images = {{"default.xbe", "EnterTheMatrixRev0"}},
+#else
     .images = {{"default.xbe", "EnterTheMatrix"}},
+#endif
     .options = EtmOptions(),
     .load = nullptr,
     .save = nullptr,

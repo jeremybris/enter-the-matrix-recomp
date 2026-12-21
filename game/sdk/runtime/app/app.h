@@ -104,7 +104,8 @@ struct GameFiles {
     std::vector<uint8_t> xbe;
 };
 bool FindGame(GameFiles& game);
-// LOCAL (ETM): the launcher's game file check. state: 0 not usable, 1 this game, 2 another release of it
+// LOCAL (ETM): the launcher's game file check. state: 0 not usable, 1 this game, 2 another release of it, 3 the
+// other USA release, which the other executable beside this one runs
 struct GameProbe {
     int state = 0;
     std::string name;    // file name
@@ -120,6 +121,9 @@ bool GameXbeIs(const std::filesystem::path& path, std::string_view file, uint64_
 std::string PathText(const std::filesystem::path& path);                  // UTF-8
 GameProbe CheckGamePath(const std::filesystem::path& path);  // one image, folder or default.xbe
 GameProbe ProbeGame();                                       // what would start now
+// LOCAL (ETM): starts the other USA release's executable with this one's arguments; its exit code after waiting for it
+// to end, 0 without waiting, -1 when it did not start
+int RunSibling(bool wait);
 bool RememberGamePath(const std::filesystem::path& path);    // game_path.txt beside the exe
 std::filesystem::path RememberedGamePath();
 std::string Sha1(const std::vector<uint8_t>& data);  // lower case hex

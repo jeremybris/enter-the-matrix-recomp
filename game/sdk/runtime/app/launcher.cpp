@@ -1660,8 +1660,8 @@ bool RunLauncher() {
                "fixes for the old bugs.",
                440);
         if (!in_game) {  // LOCAL (ETM): the game file
-            const std::string head = g_game.state == 1 ? "GAME FILE: LOADED" : g_game.state == 2 ? "GAME FILE: WRONG RELEASE" : "GAME FILE: NOT LOADED";
-            c.Text(70, 304, 21, g_game.state == 1 ? kGreen : kAmber, head.c_str(), 440);
+            const std::string head = g_game.state == 1 || g_game.state == 3 ? "GAME FILE: LOADED" : g_game.state == 2 ? "GAME FILE: WRONG RELEASE" : "GAME FILE: NOT LOADED";
+            c.Text(70, 304, 21, g_game.state == 1 || g_game.state == 3 ? kGreen : kAmber, head.c_str(), 440);
             c.Text(70, 332, 17, g_game.state == 1 ? kGrey : kAmber, g_game.detail.c_str(), 440);
         }
         Anim(vmark, 0.0f, -180, 0);
@@ -1880,6 +1880,7 @@ bool RunLauncher() {
         // Play: with no usable game file, or the game code not built yet, the window comes first
         if (play && !in_game && !shot && !setup_ready) {
             GameFiles game;
+            if (g_game.state == 3 && RunSibling(false) == 0) ExitProcess(0);  // LOCAL (ETM): the other USA release
             if (g_game.state != 1) {
                 play = false;
                 open_setup = true;
@@ -1904,6 +1905,8 @@ bool RunLauncher() {
                 g_setup.was_busy = false;
                 g_setup.focus = 0;
                 g_game = ProbeGame();
+                // LOCAL (ETM): the chosen game is the other USA release: on to its executable
+                if (g_game.state == 3 && RunSibling(false) == 0) ExitProcess(0);
                 setup_ready = st.ready;
                 if (st.ready && g_setup.play_after) {
                     g_setup.open = false;
