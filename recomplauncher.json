@@ -1,128 +1,636 @@
 {
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
-  "name": "Enter the Matrix",
-  "repo": "jeremybris/enter-the-matrix-recomp",
+  "name": "Enter the Matrix Remastered",
+  "repo": "TheRealAfsan/Enter-the-Matrix-Remastered",
   "inputs": [
     {
       "id": "game",
-      "label": "Your copy of Enter the Matrix for Xbox (USA, either release): its disc image (.iso), or the folder extracted from it, with Default.xbe.",
-      "help": "A disc image is unpacked once into the game's own folder, so it needs about 5 GB free.",
-      "formats": [{ "type": "file", "extensions": ["iso"] }, { "type": "folder" }],
-      "check": { "file": "Default.xbe", "xdvdfs": "default.xbe" },
-      "dumps": [
-        { "name": "USA (Rev 1) trimmed XISO", "size": 5183766528, "crc32": "4eb640e3" }
+      "label": "Your disc image (.iso) of Enter the Matrix for the original Xbox, USA release (Rev 1).",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": [
+            "iso"
+          ]
+        }
       ]
     }
   ],
-  "start": {
-    "program": ["etm.exe"],
-    "args": ["--game={input:game}"]
-  },
   "prepare": {
-    "program": ["etm.exe"],
-    "args": ["--prepare", "--game={input:game}"],
-    "label": "Checking your copy and unpacking the disc image",
-    "done": ["{data}/prepared.txt"],
-    "keeps_copy": true
+    "program": [
+      "EnterTheMatrix.exe"
+    ],
+    "args": [
+      "--prepare",
+      "--game",
+      "{input:game}"
+    ],
+    "label": "Check your disc and prepare the game for this PC"
   },
-  "saves": ["{data}/saves/UDATA", "{data}/saves/TDATA"],
-  "folders": {
-    "game": [{ "path": "{data}/game" }],
-    "saves": [{ "path": "{data}/saves" }],
-    "logs": [{ "path": "{data}/logs" }]
+  "start": {
+    "program": [
+      "EnterTheMatrix.exe"
+    ],
+    "args": [
+      "--no-launcher"
+    ]
   },
-  "actions": [
-    { "id": "saves", "label": "Open Saves Folder", "open": "saves" },
-    { "id": "logs", "label": "Open Logs Folder", "open": "logs" }
+  "saves": [
+    "{install}/hdd"
   ],
-  "exit_codes": {
-    "2": "It couldn't find your copy of the game. Set it up again on the game's page."
-  },
-  "system": {
-    "windows": { "version": "10", "graphics": { "d3d11": "11_0" } }
+  "folders": {
+    "saves": [
+      {
+        "path": "{install}/hdd"
+      }
+    ],
+    "logs": [
+      {
+        "path": "{install}/logs"
+      }
+    ]
   },
   "config": [
     {
       "id": "main",
-      "format": "ini",
-      "file": [{ "path": "{data}/recomp.ini" }]
+      "format": "toml",
+      "file": [
+        {
+          "path": "{install}/settings.toml"
+        }
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "id": "Display"
+    },
+    {
+      "id": "Graphics"
+    },
+    {
+      "id": "Controls"
+    },
+    {
+      "id": "Audio"
+    },
+    {
+      "id": "Extra effects",
+      "advanced": true
+    },
+    {
+      "id": "Tuning",
+      "advanced": true
     }
   ],
   "settings": [
     {
-      "id": "resolution", "label": "Resolution", "group": "Video",
-      "help": "What the game draws at. 480p is the console's own; higher is sharper and needs a faster graphics card.",
+      "id": "display_mode",
+      "label": "Display mode",
+      "help": "Borderless fills the screen and switches away cleanly. Fullscreen takes the display over.",
+      "group": "Display",
       "choices": [
-        { "label": "480p (original)", "set": { "resolution_scale": "1" } },
-        { "label": "960p", "set": { "resolution_scale": "2" } },
-        { "label": "1440p", "set": { "resolution_scale": "3" } },
-        { "label": "1920p", "set": { "resolution_scale": "4" } },
-        { "label": "2880p", "set": { "resolution_scale": "6" } }
+        {
+          "label": "Fullscreen",
+          "set": {
+            "display_mode": "\"fullscreen\""
+          }
+        },
+        {
+          "label": "Borderless",
+          "set": {
+            "display_mode": "\"borderless\""
+          }
+        },
+        {
+          "label": "Windowed",
+          "set": {
+            "display_mode": "\"windowed\""
+          }
+        }
       ],
-      "defaults": { "resolution_scale": "2" }
+      "defaults": {
+        "display_mode": "\"fullscreen\""
+      }
     },
     {
-      "id": "aspect", "label": "Aspect Ratio", "group": "Video",
-      "help": "16:9 shows more of the scene to the sides. 4:3 is the console's default.",
+      "id": "resolution",
+      "label": "Output resolution",
+      "help": "Desktop uses your screen's own resolution. In Windowed mode this is the window's size.",
+      "group": "Display",
       "choices": [
-        { "label": "4:3", "set": { "widescreen": "0" } },
-        { "label": "16:9", "set": { "widescreen": "1" } }
+        {
+          "label": "Desktop",
+          "set": {
+            "width": "0",
+            "height": "0"
+          }
+        },
+        {
+          "label": "1280x720",
+          "set": {
+            "width": "1280",
+            "height": "720"
+          }
+        },
+        {
+          "label": "1920x1080",
+          "set": {
+            "width": "1920",
+            "height": "1080"
+          }
+        },
+        {
+          "label": "2560x1440",
+          "set": {
+            "width": "2560",
+            "height": "1440"
+          }
+        },
+        {
+          "label": "3840x2160",
+          "set": {
+            "width": "3840",
+            "height": "2160"
+          }
+        }
       ],
-      "defaults": { "widescreen": "0" }
+      "defaults": {
+        "width": "0",
+        "height": "0"
+      }
     },
     {
-      "id": "fullscreen", "label": "Fullscreen", "group": "Video",
-      "help": "Fills the screen without a window border. F11 or Alt+Enter switches while playing.",
+      "id": "render_percent",
+      "label": "Render resolution",
+      "help": "Percent of your screen's height. Above 100 is supersampling: smoother, and heavier.",
+      "group": "Display",
+      "slider": {
+        "key": "render_percent",
+        "min": 25,
+        "max": 200,
+        "step": 5,
+        "format": "%d"
+      },
+      "defaults": {
+        "render_percent": "100"
+      }
+    },
+    {
+      "id": "fps_cap",
+      "label": "Frame rate cap",
+      "help": "The game's logic runs at 60. Monitor refresh matches your screen.",
+      "group": "Display",
       "choices": [
-        { "label": "Off", "set": { "fullscreen": "0" } },
-        { "label": "On", "set": { "fullscreen": "1" } }
+        {
+          "label": "Unlimited",
+          "set": {
+            "fps_cap": "0"
+          }
+        },
+        {
+          "label": "Monitor refresh",
+          "set": {
+            "fps_cap": "1"
+          }
+        },
+        {
+          "label": "30 fps",
+          "set": {
+            "fps_cap": "30"
+          }
+        },
+        {
+          "label": "60 fps",
+          "set": {
+            "fps_cap": "60"
+          }
+        },
+        {
+          "label": "120 fps",
+          "set": {
+            "fps_cap": "120"
+          }
+        },
+        {
+          "label": "144 fps",
+          "set": {
+            "fps_cap": "144"
+          }
+        },
+        {
+          "label": "240 fps",
+          "set": {
+            "fps_cap": "240"
+          }
+        }
       ],
-      "defaults": { "fullscreen": "0" }
+      "defaults": {
+        "fps_cap": "60"
+      }
     },
     {
-      "id": "fps", "label": "Frame Rate Cap", "group": "Video",
-      "help": "Original is the game's own limiter: 60 in play, 30 in menus. Above 60 the game was never built for, so some things may run at the wrong speed.",
+      "id": "vsync",
+      "label": "VSync",
+      "help": "Stops tearing.",
+      "group": "Display",
       "choices": [
-        { "label": "Original", "set": { "fps_cap": "0" } },
-        { "label": "30 fps", "set": { "fps_cap": "30" } },
-        { "label": "60 fps", "set": { "fps_cap": "60" } },
-        { "label": "120 fps", "set": { "fps_cap": "120" } },
-        { "label": "Unlimited", "set": { "fps_cap": "-1" } }
+        {
+          "label": "Off",
+          "set": {
+            "vsync": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "vsync": "true"
+          }
+        }
       ],
-      "defaults": { "fps_cap": "0" }
+      "defaults": {
+        "vsync": "true"
+      }
     },
     {
-      "id": "hdr", "label": "HDR", "group": "HDR",
-      "help": "Needs an HDR display with HDR turned on in Windows.",
+      "id": "ultrawide",
+      "label": "Ultrawide",
+      "help": "Fills 21:9 and 32:9 screens with a wider view, not a stretch.",
+      "group": "Display",
       "choices": [
-        { "label": "Off", "set": { "hdr": "0" } },
-        { "label": "On", "set": { "hdr": "1" } }
+        {
+          "label": "Off",
+          "set": {
+            "ultrawide": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "ultrawide": "true"
+          }
+        }
       ],
-      "defaults": { "hdr": "0" }
+      "defaults": {
+        "ultrawide": "true"
+      }
     },
     {
-      "id": "paper_white", "label": "Paper White", "group": "HDR",
-      "help": "How bright the game's white is, in nits.",
-      "slider": { "key": "hdr_paper_white_nits", "min": 80, "max": 500, "step": 10, "format": "%.0f" },
-      "defaults": { "hdr_paper_white_nits": "200", "hdr": "0" },
-      "when": { "hdr": "1" }
-    },
-    {
-      "id": "peak", "label": "Peak Brightness", "group": "HDR",
-      "help": "How bright highlights get, in nits. Set it to what your display can reach.",
-      "slider": { "key": "hdr_peak_nits", "min": 400, "max": 4000, "step": 50, "format": "%.0f" },
-      "defaults": { "hdr_peak_nits": "1000", "hdr": "0" },
-      "when": { "hdr": "1" }
-    },
-    {
-      "id": "skip_intro", "label": "Skip Intro Videos", "group": "Game",
-      "help": "Goes straight to the title screen when the game starts.",
+      "id": "ultrawide_cutscenes",
+      "label": "Ultrawide cutscenes",
+      "help": "In-engine cutscenes fill the screen too. You may see actors waiting off stage.",
+      "group": "Display",
       "choices": [
-        { "label": "On", "set": { "skip_intro_videos": "1" } },
-        { "label": "Off", "set": { "skip_intro_videos": "0" } }
+        {
+          "label": "Off",
+          "set": {
+            "ultrawide_cutscenes": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "ultrawide_cutscenes": "true"
+          }
+        }
       ],
-      "defaults": { "skip_intro_videos": "1" }
+      "defaults": {
+        "ultrawide_cutscenes": "false"
+      },
+      "advanced": true,
+      "when": {
+        "ultrawide": "true"
+      }
+    },
+    {
+      "id": "renderer",
+      "label": "Renderer",
+      "help": "Direct3D 12 has every effect. One that fails to start gives way to the others.",
+      "group": "Graphics",
+      "advanced": true,
+      "choices": [
+        {
+          "label": "Direct3D 11",
+          "set": {
+            "renderer": "\"d3d11\""
+          }
+        },
+        {
+          "label": "Direct3D 12",
+          "set": {
+            "renderer": "\"d3d12\""
+          }
+        },
+        {
+          "label": "Vulkan",
+          "set": {
+            "renderer": "\"vulkan\""
+          }
+        }
+      ]
+    },
+    {
+      "id": "aniso",
+      "label": "Anisotropic filtering",
+      "help": "Keeps floors and walls sharp at an angle.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Game",
+          "set": {
+            "anisotropic_filtering": "0"
+          }
+        },
+        {
+          "label": "2x",
+          "set": {
+            "anisotropic_filtering": "2"
+          }
+        },
+        {
+          "label": "4x",
+          "set": {
+            "anisotropic_filtering": "4"
+          }
+        },
+        {
+          "label": "8x",
+          "set": {
+            "anisotropic_filtering": "8"
+          }
+        },
+        {
+          "label": "16x",
+          "set": {
+            "anisotropic_filtering": "16"
+          }
+        }
+      ],
+      "defaults": {
+        "anisotropic_filtering": "16"
+      }
+    },
+    {
+      "id": "frame_generation",
+      "label": "Frame generation",
+      "help": "Draws extra pictures between the game's own, up to your screen's refresh rate. Adds a little input delay. F3 switches it in game. Direct3D 12 only.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "frame_generation": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "frame_generation": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "frame_generation": "false"
+      },
+      "when": {
+        "renderer": "\"d3d12\""
+      }
+    },
+    {
+      "id": "low_latency",
+      "label": "Low latency",
+      "help": "Stops the graphics card queuing frames ahead, so the picture follows your input sooner. Direct3D 12 only. Takes effect when the game starts.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "low_latency": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "low_latency": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "low_latency": "false"
+      },
+      "when": {
+        "renderer": "\"d3d12\""
+      }
+    },
+    {
+      "id": "motion_blur",
+      "label": "Motion blur",
+      "help": "Camera motion blur. Direct3D 12 only. F2 switches it in game.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "motion_blur": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "motion_blur": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "motion_blur": "false"
+      },
+      "when": {
+        "renderer": "\"d3d12\""
+      }
+    },
+    {
+      "id": "fx_antialiasing",
+      "label": "Anti-aliasing",
+      "help": "Smooths jagged edges (FXAA). Direct3D 12 only.",
+      "group": "Graphics",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "fx_antialiasing": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "fx_antialiasing": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "fx_antialiasing": "false"
+      },
+      "when": {
+        "renderer": "\"d3d12\""
+      }
+    },
+    {
+      "id": "fx_ssao",
+      "label": "Ambient occlusion",
+      "help": "Soft shading in corners and where things meet the floor. 0 is off.",
+      "group": "Extra effects",
+      "slider": {
+        "key": "fx_ssao",
+        "min": 0,
+        "max": 100,
+        "step": 10,
+        "format": "%d"
+      },
+      "defaults": {
+        "fx_ssao": "0"
+      },
+      "advanced": true
+    },
+    {
+      "id": "fx_bloom",
+      "label": "Bloom",
+      "help": "Glow around bright lights. Direct3D 12 only. 0 is off.",
+      "group": "Extra effects",
+      "slider": {
+        "key": "fx_bloom",
+        "min": 0,
+        "max": 100,
+        "step": 10,
+        "format": "%d"
+      },
+      "defaults": {
+        "fx_bloom": "0"
+      },
+      "advanced": true
+    },
+    {
+      "id": "fx_sharpen",
+      "label": "Sharpening",
+      "help": "Brings out texture detail. Direct3D 12 only. 0 is off.",
+      "group": "Extra effects",
+      "slider": {
+        "key": "fx_sharpen",
+        "min": 0,
+        "max": 100,
+        "step": 10,
+        "format": "%d"
+      },
+      "defaults": {
+        "fx_sharpen": "0"
+      },
+      "advanced": true
+    },
+    {
+      "id": "volume_master",
+      "label": "Master volume",
+      "help": "Overall loudness.",
+      "group": "Audio",
+      "slider": {
+        "key": "volume_master",
+        "min": 0,
+        "max": 100,
+        "step": 10,
+        "format": "%d"
+      },
+      "defaults": {
+        "volume_master": "100"
+      }
+    },
+    {
+      "id": "volume_effects",
+      "label": "Effects volume",
+      "help": "Loudness of sound effects.",
+      "group": "Audio",
+      "slider": {
+        "key": "volume_effects",
+        "min": 0,
+        "max": 100,
+        "step": 10,
+        "format": "%d"
+      },
+      "defaults": {
+        "volume_effects": "100"
+      },
+      "advanced": true
+    },
+    {
+      "id": "volume_music_speech",
+      "label": "Music and speech volume",
+      "help": "Loudness of music and voices.",
+      "group": "Audio",
+      "slider": {
+        "key": "volume_music_speech",
+        "min": 0,
+        "max": 100,
+        "step": 10,
+        "format": "%d"
+      },
+      "defaults": {
+        "volume_music_speech": "100"
+      },
+      "advanced": true
+    },
+    {
+      "id": "mouse_sensitivity",
+      "label": "Mouse sensitivity",
+      "help": "How fast the mouse turns the camera.",
+      "group": "Controls",
+      "slider": {
+        "key": "mouse_sensitivity",
+        "min": 10,
+        "max": 400,
+        "step": 10,
+        "format": "%d"
+      },
+      "defaults": {
+        "mouse_sensitivity": "100"
+      }
+    },
+    {
+      "id": "camera_sensitivity",
+      "label": "Camera sensitivity",
+      "help": "How fast the camera turns on the controller.",
+      "group": "Controls",
+      "slider": {
+        "key": "camera_sensitivity",
+        "min": 10,
+        "max": 400,
+        "step": 10,
+        "format": "%d"
+      },
+      "defaults": {
+        "camera_sensitivity": "100"
+      }
+    },
+    {
+      "id": "skip_intro",
+      "label": "Skip intro videos",
+      "help": "Goes straight to the menu when the game starts.",
+      "group": "Tuning",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "skip_intro": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "skip_intro": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "skip_intro": "true"
+      },
+      "advanced": true
     }
   ]
 }

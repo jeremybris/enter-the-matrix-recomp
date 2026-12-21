@@ -1,265 +1,358 @@
-# Enter the Matrix (Xbox) — static recompilation for Windows and Linux
+# Enter the Matrix Remastered 2003 v1.0.2 is out!
 
-A PC port of the original Xbox release of *Enter the Matrix*, made by
-statically recompiling the game's executable to C with
-[xboxrecomp](https://github.com/sp00nznet/xboxrecomp) and running it on that
-toolkit's runtime (kernel, NV2A graphics, audio, USB input).
+**Native PC: Ultrawide, 360 fps, full 360° camera, 7000+ HD textures, new shadow system, DualSense support, Quick Saves/Loads, 48 achievements, fixed the original game and much more!**
 
-<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+![The Chateau](docs/images/01_hero_chateau.jpg)
 
-**No game content is in this repository.** There is no game executable, no
-game data, and none of the C code generated from the game. You need your own
-copy of the game and generate the code from it yourself.
+Hi,
 
-Both USA releases are supported, each with its own program because each has
-its own executable on the disc: **Rev 1** (`Default.xbe` version 0x6708, built
-25 April 2003) is `etm`, and the **first release** (version 0x6703, built
-8 April 2003) is `etm_rev0`. They sit in one folder and you always start
-`etm`: it looks at the game you give it and passes it to `etm_rev0` when that
-is the one it needs. A copy with extract-xiso's "media patch" in its
-`Default.xbe` is taken as well as an untouched one.
+I've been working so so hard on this one. I've learned a few lessons after my first build and I began to work on my childhood favs, Enter the matrix, and yes I fixed it even, well most of it for now. Make sure you read this allllllll the way down to the bottom, you are in for a treat Matrix fans.
 
-## What is here
+I loved this game and it never got the version it deserved, so I've been rebuilding the original Xbox game as a native Windows program. It's not an emulator.
 
-| Path | What it is |
-|---|---|
-| `src/main.c` | Entry point: loads the XBE, sets the runtime options this game needs |
-| `src/main_posix.c`, `src/launcher_support_posix.c`, `build-linux.sh` | The same for Linux: entry point, `--game`/`--data`/`--prepare`, and the build script |
-| `src/etm_overrides.c` | Hand-written replacements for a few recompiled functions (D3D fence wait, disc check, Recomp menu row, intro videos, language, frame-rate cap) |
-| `src/launcher_support.c` | `--game`, `--data`, `--prepare`: finds or unpacks the player's copy and keeps saves, settings and logs in the data folder |
-| `recomplauncher.json`, `package.ps1` | RecompLauncher manifest and the script that packs a release zip |
-| `src/recomp_manual.c` | Functions the recompiler does not find on its own |
-| `patches/xboxrecomp-etm.patch` | Changes to xboxrecomp v0.19.0 that this port needs |
-| `seeds.json`, `missed_funcs.txt` | Extra function starts for the recompiler |
-| `regen.ps1` | Regenerates the recompiled code and builds |
-| `run.ps1`, `env.ps1`, other `*.ps1` | Run and test helpers |
-| `tools/` | Small analysis helpers (disc image reader, XBE info, samplers) |
+**Download:** [Releases page](https://github.com/TheRealAfsan/Enter-the-Matrix-Remastered/releases/tag/v1.0)
 
-The patch adds, among other things: a Direct3D 11 renderer for the NV2A
-pushbuffer with vertex programs run on the GPU, back-face culling, HDR output,
-and an in-game **Recomp** settings menu (Options > Recomp, or F1) with
-resolution scale, widescreen, fullscreen, HDR, frame-rate cap and
-skip-intro-videos.
+**Recomp Launcher:** Submitted, will update soon when approved.
 
-## Building
+**PLEASE READ: STEP-BY-STEP TUTORIAL AT THE BOTTOM**
 
-Requirements: Windows, Visual Studio 2022 Build Tools (MSVC), CMake, Ninja,
-Python 3.
+*No game files are included. You need your own copy of the game.* By Twilight Orchard, made by TheRealAfsan.
 
-Lay the folders out side by side:
+# Features
 
-```
-<root>\
-  xboxrecomp\     the toolkit, v0.19.0, with the patch applied
-  game_files\     your extracted disc: Default.xbe, Actors\, Levels\, ...
-  etm\            this repository
-```
+## A camera you can actually move
 
-```powershell
-git clone --branch v0.19.0 https://github.com/sp00nznet/xboxrecomp.git
-git clone https://github.com/jeremybris/enter-the-matrix-recomp.git etm
-git -C xboxrecomp apply ..\etm\patches\xboxrecomp-etm.patch
-.\etm\analyze.ps1
-.\etm\regen.ps1
-```
+The original mostly kept the camera behind you, and the right stick put you in first person. Now the right stick gives you a full 360° third-person camera, on foot, whenever you like.
 
-`analyze.ps1` disassembles `game_files\Default.xbe` (once, and again whenever
-`seeds.json` changes); `regen.ps1` generates `src\recomp\gen` from `game_files\Default.xbe` and
-builds `build\etm.exe`. MSVC cannot write debug files under very long paths,
-so use a short root (for example a `subst` drive).
+It pulls in at walls and pillars, swings over the shoulder in tight spaces, and stays out of characters' bodies in fights. Sensitivity and invert are in the launcher. If you want the old camera, press F8 to switch back at any time.
 
-That is Rev 1. For the first release, put its extracted disc in
-`game_files_rev0\` beside the others and add `-Rev0`:
+*Yes I fixed the camera, full 360 movement, you can now see the front and back of your character, that tank camera was awful but you can get it back with a press of a button!*
 
-```powershell
-.\etm\analyze.ps1 -Rev0
-.\etm\regen.ps1 -Rev0
-```
+## Modern movement
 
-This writes the analysis to `analysis_rev0\`, the code to `src\recomp\gen_rev0`
-and builds `build_rev0\etm_rev0.exe` (a copy goes beside `build\etm.exe`).
-You can build either one alone; a release has both.
+Push the stick and your character goes that way on screen. No more tank-style turning.
 
-The hooks in `src\etm_overrides.c` are written against Rev 1.
-`src\rev0_map.txt` lists where each function and variable they name is in
-the first release, `tools\rev0_overrides.py` writes that release's copy of the
-hooks from it during `regen.ps1 -Rev0`, and `tools\revmap.py` is what found
-the addresses, by matching the code of one executable in the other.
+![Fight with Seraph](docs/images/13_combat_seraph.jpg)
+*Fight with Seraph*
 
-`tools\xiso.py extract <iso> <outdir>` extracts a disc image you own.
+## Frame generation, up to 360 fps
 
-### Linux
+Press F3. The game keeps running at its own speed and the port draws new pictures in between, up to your monitor's refresh rate. On my RTX 5080 at 3440x1440 it shows about 360 a second on a 360 Hz screen.
 
-Requirements: x86-64 Linux, GCC or Clang, CMake, Ninja, Python 3 with the
-`capstone` module, and the SDL2 and OpenSSL development packages
-(Debian/Ubuntu:
-`sudo apt install build-essential cmake ninja-build python3 python3-capstone libsdl2-dev libssl-dev`).
+I built it for this game, so health, focus and text are kept out of it and stay sharp. It also spots camera cuts, so it doesn't smear one scene into the next. It's a big help in driving, which the game runs at 30 fps. It adds a little input delay, and it needs Direct3D 12.
 
-Same folder layout, then:
+![Statistics (F4): about 356 fps shown from a game running at 59](docs/images/02_statistics.jpg)
+*Statistics (F4): about 356 fps shown from a game running at 59. Good frames*
 
-```bash
-git clone --branch v0.19.0 https://github.com/sp00nznet/xboxrecomp.git
-git clone https://github.com/jeremybris/enter-the-matrix-recomp.git etm
-git -C xboxrecomp apply ../etm/patches/xboxrecomp-etm.patch
-./etm/build-linux.sh
-```
+## Real ultrawide, cutscenes and films included
 
-`build-linux.sh` analyses `game_files/Default.xbe` (the first time, or with
-`--analyze`), generates `src/recomp/gen` from it and builds `build/etm`.
-`--build-only` skips the regeneration and
-`--package v1.2.3` also packs `dist/EnterTheMatrixRecomp-v1.2.3-Linux-x64.tar.gz`.
-`--rev0` does the same for the first release, from `game_files_rev0/`, and
-builds `build_rev0/etm_rev0`; put it beside `etm` (`--package` does).
+On 21:9 you see more of the world, not a stretched picture. Health and focus move out to the edges, and text, icons and boss names keep their proper shape.
 
-## Running
+It doesn't stop at gameplay:
 
-Run `build\etm.exe` with the game files in a `game` folder beside the working
-directory (`run.ps1` makes that link for you). Settings are kept in
-`recomp.ini` next to the executable.
+- **Cutscenes:** switch on Ultrawide cutscenes in the launcher and the in-game scenes fill the whole screen too.
+- **Story films:** the live-action films had black bars baked into them. Those are gone, so they fill a 21:9 screen at the right shape.
 
-### Controller
+Your resolution, refresh rate and screen shape are picked up automatically. There's a 32:9 setting as well, but I don't own one, so tell me how it looks.
 
-**Modern Controls** in the Recomp menu (on by default; `modern_controls = 1` in
-`recomp.ini`) changes the layout of a controller, and nothing on the keyboard or mouse:
+## Rebuilt shadows
 
-- the right trigger and the left bumper change places (the left bumper is the
-  console's Black button)
-- the left stick's left/right sidesteps (strafes) instead of turning, in
-  step with walking forwards or backwards on the same stick
-- the right stick's left/right turns the character
-- the right stick is the game's own right stick (the first-person look) only
-  while it is pushed mostly up or down, and from then until it is let go
+The original worked out shadows from the two nearest lamps, at a tiny 256x256. Walk down a corridor and yours could jump, double up or fade away. I rebuilt them:
 
-The sidestep is the game's own: the console game can strafe, but only while
-the right trigger is held, and then it cannot turn. Where the game steers by
-the direction of the stick instead of turning, the left stick works as it
-always did.
+- One steady shadow per character. No doubles, no jumping from lamp to lamp.
+- You and up to eight other characters around you cast one at the same time.
+- Six times the resolution, so you can make out arms and legs instead of a blob.
+- They reach further, so people across the room have shadows too.
+- They stay on the floor and no longer land on the wrong side of walls and pillars.
 
-It is off while the Recomp menu itself is open. In the game's own menus, use
-the D-pad for left and right.
+You choose how many characters cast one in the launcher. This is for playing on foot. Driving and cutscenes keep the original shadows.
 
-The controller also kicks when your gun fires: the port watches the number of
-rounds in the weapon in your hands (the first number under its picture) and
-runs the motors for a moment each time it goes down. `RECOMP_RUMBLE=0` turns
-all vibration off.
+![Same spot, ultrawide off and on](docs/images/09_ultrawide.jpg)
+*Same spot, ultrawide off and on*
 
-### Language
+![Full ultrawide support for cutscenes too](docs/images/11_cutscene.jpg)
+*Full ultrawide support for Cutscenes too!*
 
-On the console the game took its language from the dashboard's setting. Here
-that setting is the **Language** row of the Recomp menu (Options > Recomp, or
-F1), with the ten most spoken languages:
+![A story film filling the 21:9 screen](docs/images/10_story_film_fills_screen.jpg)
+*A cutscene, simple ultrawide support. I cannot change the pre rendered scenes though, those are out of my control*
 
-| Language | In this game |
-|---|---|
-| English, Chinese (Traditional), Spanish, French, Portuguese (Brazil) | Menus, text and subtitles |
-| Hindi, Arabic, Bengali, Russian, Urdu | Placeholders: the disc has no text for them, so the game stays in English |
+## New lighting and effects
 
-Voices and movies are English whatever the choice. The first time the game
-starts it takes the language of your computer and writes it to `recomp.ini`
-(`language = es`); after that only you change it. The game reads its text
-when it starts, so a change shows the next time you start it. The codes are
-`en zh hi es fr ar bn pt ru ur`; `RECOMP_LANGUAGE=fr` picks one for a single
-run without saving it.
+- **Ambient occlusion:** soft shading where walls, floors and objects meet, so things look like they're standing on the floor instead of floating (F7)
+- Bloom, sharpening and anti-aliasing
+- Motion blur (F2)
+- 16x texture filtering, so floors stay clear into the distance
+- Colour looks: Original, a green Matrix look, or higher contrast
+- Render scale from 25% to 200%
 
-Or point it at your copy:
+F6 swaps between Original, Remastered and Ultra while you play, so you can compare on the spot. None of it touches the HUD or menus.
 
-```powershell
-# a folder extracted from the disc (it holds Default.xbe)
-etm.exe --game "D:\dumps\Enter the Matrix"
+![Ambient occlusion off and on (F7)](docs/images/05_ambient_occlusion.jpg)
+*Ambient occlusion off and on (F7)*
 
-# an Xbox disc image: unpack it once, then play
-etm.exe --prepare --game "D:\dumps\Enter the Matrix.iso" --data "D:\etm-data"
-etm.exe --data "D:\etm-data"
-```
+![The three looks (F6)](docs/images/06_looks_original_remastered_ultra.jpg)
+*The three looks (Press F6). Lots of options for all fans!*
 
-| Option | What it does |
-|---|---|
-| `--game <path>` | Your copy: an extracted folder, or with `--prepare` a disc image (`.iso`) |
-| `--data <folder>` | One folder for everything the game writes: the unpacked game, saves, settings and logs |
-| `--prepare` | Only check the copy and unpack a disc image into the data folder, printing progress, then exit. No window |
+## Play it your way: three sets of controls
 
-With `--data`, saves are in `<data>\saves`, settings in `<data>\recomp.ini`
-and the log in `<data>\logs\etm.log`.
+1. The Xbox layout, as the game had it.
+2. The PlayStation 2 layout. If you grew up with that version, your thumbs will remember it:
+   - L1 for Focus
+   - R1 to fire
+   - L2 and R2 to strafe, or both together to hold your target
+   - Hold Triangle for your second weapon
+3. Keyboard and mouse:
+   - WASD to move, mouse to look
+   - Left click to fire, hold right click to lock on
+   - Shift for Focus, Space to jump, Q to punch, E to kick
+   - Mouse wheel or Tab for weapons, V for first person
 
-Without `--data`, everything the game saves is in a `saves` folder beside the
-program (`saves\UDATA\49470022` holds the saved games), so copying the
-program's folder takes the saves with it. Earlier versions kept them in
-`%LOCALAPPDATA%\xboxrecomp`; on Windows the saved games found there are copied
-over on the first start and the originals are left alone. If the program's
-folder cannot be written, the old place is still used.
+It covers the menus and driving as well.
 
-On Linux the program is `build/etm` and takes the same three options
-(`./etm --game ~/dumps/EnterTheMatrix`). File names in the game folder may be
-in any letter case. There is no Recomp menu there; edit `recomp.ini` by hand
-(`widescreen`, `fullscreen`, `skip_intro_videos`, `fps_cap`, `language`,
-`modern_controls`). The
-first start takes the language from `LC_ALL`, `LC_MESSAGES` or `LANG`.
+## Full controller support
 
-## Controls
+- DualSense, DualSense Edge and Xbox controllers, with the right button names and icons on screen
+- The DualSense light bar shows your health, from green to red
+- Rumble strength, and optional adaptive triggers
+- Edge back paddles
+- Dead zones for both sticks, if yours drift
+- Steadier aiming and lock-on options
 
-Any XInput controller works (an Xbox pad, or another brand's through a tool
-that presents it as one, such as Steam Input or DS4Windows). Every connected
-controller drives player one, whichever number Windows gave it.
+## Change every button
 
-Keyboard and mouse work with nothing to set up:
+The launcher has a Controls page for controller and for keyboard and mouse. Pick an action, press the button you want, done. If that button is already taken, the two swap. It saves, and you can reset it.
 
-| Key | Xbox button |
-|---|---|
-| W A S D | Left stick |
-| Mouse | Right stick |
-| Left / right mouse button | Right / left trigger |
-| Space, E, R, C | A, B, X, Y |
-| Mouse wheel or middle button | Y |
-| Q, F | White, Black |
-| Arrow keys | D-pad |
-| Enter or Esc | Start |
-| Tab | Back |
-| Left Shift, Left Ctrl | Left / right stick click |
+![Controls page in the launcher](docs/images/14_launcher_gamepad.jpg)
+*Controls page in the launcher, customise to your hearts content. Did I mention M&K support too?*
 
-The mouse pointer is taken once you use one of these keys; F9 lets it go and
-takes it back. F1 opens the Recomp menu and F11 switches fullscreen. Set the
-environment variable `RECOMP_MKB=0` to turn keyboard and mouse off, and put
-`sens`, `invert_y` and the like in an `mkb.ini` beside the executable to tune
-the mouse.
+## A launcher that does the work for you
 
-On Linux the keyboard alone plays as the controller (there is no mouse look
-yet), on top of any controller SDL2 finds:
+The whole thing works from the controller, with music and a little vibration as you move around. You get pages for display, graphics, controls, audio, game, language, saves and mods.
 
-| Key | Xbox button |
-|---|---|
-| W A S D | Left stick |
-| I J K L | Right stick |
-| Z, X, C, V | A, B, X, Y |
-| Q, E | White, Black |
-| 1, 3 | Left / right trigger |
-| Arrow keys | D-pad |
-| Enter | Start |
-| Backspace | Back |
-| Shift, Ctrl | Left / right stick click |
+The part I'm most pleased with is loading the game. It tells you exactly which disc you need, checks all 2,140 files on it, then prepares the game, each with its own progress bar. If one file is damaged, it tells you which one. If you give it the PS2 version, it says so.
 
-`RECOMP_KEYBOARD=0` turns it off.
+Press F1 while playing and the launcher opens over the game. Change what you want, close it and carry on.
 
-## RecompLauncher
+![Launcher](docs/images/14_launcher_display.jpg)
+*Pretty launcher with the right theme. Press F1 in game to access this.*
 
-`recomplauncher.json` tells [RecompLauncher](https://recomplauncher.com) how
-to set the game up from the player's own copy, where its saves and logs are,
-and which settings it has. `package.ps1 -Version v1.2.3` packs a release zip
-with that file at the top.
+![Graphics page](docs/images/14_launcher_graphics.jpg)
+*Graphics page, lots of settings that uplift your experience.*
 
-## Status
+![Mods page](docs/images/14_launcher_mods.jpg)
+*Mods page to help better your gaming experience, I always struggled with vertigo as a kid. If you know, you know.*
 
-The game boots, plays its menus and the first level with sound and controller
-input. Only the first level has had real testing.
+![Load game file: preparing](docs/images/15_load_game_file_working.jpg)
+*Load game file: preparing! Make sure you bring your own purchased disc to the party.*
 
-The Linux build is new and has had far less testing: it has been run under
-WSL2 only, through the menus, a new game, the story movie and the first two
-areas, driven by scripted controller input. What it does not have yet:
+## Quick save and quick load
 
-- **No graphics-card renderer.** The Direct3D 11 renderer is Windows-only, so
-  Linux draws with the toolkit's software rasteriser at the console's own
-  resolution. That is correct but slow: single-digit frames per second in a
-  level on the test machine. Resolution scale and HDR do not apply.
-- No Recomp menu (edit `recomp.ini` by hand) and no keyboard-and-mouse layer
-  with mouse look (the keyboard map above stands in).
-- Not yet tried: a real desktop session, a sound device, a physical
-  controller, `--prepare` with a disc image, RecompLauncher.
+F5 saves and F9 loads. On a controller, hold Create or Back and press L3 to save or R3 to load. You can even load back into an earlier level.
+
+It uses the game's own checkpoints, so you return to the start of that section, not the exact spot where you pressed it.
+
+![The quick save message](docs/images/04_quick_save.jpg)
+*The quick save message, it's at the top kinda small.*
+
+## 48 achievements
+
+Missions, kills, accuracy, stealth, focus, driving, and playing as both Niobe and Ghost, all with pop-ups. "There Is No Spoon, Only Aim" wants 95% accuracy in a mission. Good luck.
+
+## Cheats, if you fancy it
+
+Infinite health (Ctrl+F2), focus (Ctrl+F4) and ammo (Ctrl+F6). There are also optional finished saves for Niobe and Ghost that open the level select without touching your own saves. The normal achievements don't unlock while you cheat.
+
+![The shortcut menu (H)](docs/images/03_shortcuts_overlay.jpg)
+*The same menu lists the cheats: Ctrl+F2 health, Ctrl+F4 focus, Ctrl+F6 ammo. The shortcut menu (H): every key and whether it is on*
+
+## The small stuff
+
+- H shows every shortcut and whether it's on
+- F4 shows FPS, or full stats: frame time, 1% low, CPU, GPU and memory
+- F11 or Alt+Enter for fullscreen and windowed
+- Skip the start-up logos
+- English, French, German, Italian, Spanish and Korean text (some is still rough)
+- Direct3D 12, with Direct3D 11 and Vulkan as backups (the new effects and frame generation need 12)
+
+# 🖼️ HD Texture Pack
+
+Walls, floors, signs, faces, clothes, cars, menus and effects, all upscaled for this port. The numbers:
+
+| | Original | HD pack |
+|---|---|---|
+| Textures upscaled | 0 | 7,667 |
+| Upscaled to 4x the width and height | 0 | 7,662 (the other 5 are 2x) |
+| Total pixels | 269 million | 4.3 billion, 16 times as many |
+| Textures 1024 pixels or larger | 0 | 3,910 |
+| Largest texture | 512 | 2048 |
+
+It covers the whole game. I didn't just walk around collecting what I saw. I took the textures straight out of every level, character and effect file on the disc, so late-game levels get the same treatment as the first one.
+
+Small text and icons had their own upscaling model, so they stay clean instead of going blotchy.
+
+It keeps the look. It's the original art, made sharper. Nothing has been redrawn or swapped for something else.
+
+It's optional. It's a separate download, so the main one stays small. Switch it on or off in the launcher.
+
+You can make your own. The port can save out the game's textures. Change one, drop it in the replacement folder and it appears in the game without a restart.
+
+![Original textures and the HD pack](docs/images/08_hd_textures.jpg)
+*Yes I cooked up 7000+ textures in HD*
+
+# 🔧 Fixes
+
+- Enemies knocked into a wall now stop at it instead of going through.
+- I've also put in fixes aimed at the game's well-known problems: getting stuck on corners, enemies freezing or endlessly jumping, your partner's driving speed, wild camera swings in fights and cutscenes that don't start.
+
+I'll be honest about that second line. I wrote those from studying the game's code, and I haven't caught every one of those bugs happening since. If you hit one, tell me where and I'll go after it.
+
+# ⚡ Performance
+
+About 60 fps on foot before frame generation, on an RTX 5080. Driving, menus and films run at 30, as the game was made, and frame generation smooths those out.
+
+Shaders are saved as you play, so there are fewer hitches the second time round.
+
+![Driving, with frame generation](docs/images/12_driving.jpg)
+*Driving, with frame generation (Expect some ghosting)*
+
+# 📦 Downloads
+
+Everything is on the [Releases page](https://github.com/TheRealAfsan/Enter-the-Matrix-Remastered/releases). The newest port is v1.0.2; the HD files are on the v1.0 and v1.0.1 pages. Patch notes for every version are in [CHANGELOG.md](CHANGELOG.md).
+
+| File | What it is | Size |
+|---|---|---|
+| Enter the Matrix Remastered | The port and launcher. You need this one. | about 86 MB |
+| HD Pack Fix 1 | Optional, needs the HD Texture Pack. Cleaned fonts, HUD and small icons. Unzip over the HD pack. | 694 MB |
+| HD Texture Pack | Optional. 7,667 textures, about 5 GB once unpacked. Comes in 3 parts because GitHub limits each file to 2 GB. | about 1.6 GB per part, 3 parts |
+
+# 🤔 There's another port on Recomp Launcher, so why this one?
+
+There is, and fair play to them. Getting this game running at all is hard work. Both ports need the same disc, the USA Xbox version. Here's what each one offers, going by their own page for theirs:
+
+| | This port | The other port |
+|---|---|---|
+| Widescreen and modern controls | Yes | Yes |
+| Graphics | Direct3D 12, 11 and Vulkan | Direct3D 11 |
+| Testing so far | Levels across the entire game tested | "Only the first level has had real testing" |
+| HDR | No | Yes |
+| Linux | No | Experimental |
+
+On top of that, this one has the frame generation, new shadows, HD texture pack, quick saves, achievements, button remapping and disc check you've just read about. If you need HDR or Linux today, go with theirs. For everything else, give mine a go.
+
+# Why did you title this a remaster? And what about the original 2003 game's problems and what did you do about them?
+
+Well in short.
+
+**I fixed them.**
+
+The game came out in 2003 with a long list of complaints from reviews, forums and players. Here is what I found, and what became of each one. I've split them by how sure I am:
+
+- **Fixed and seen:** I've watched it work.
+- **Fix is in:** the cause is understood and the fix is in, but I haven't caught the bug happening in play to see it stop.
+- **Not fixed:** still there.
+
+| Problem in the original | What I did | Where it stands |
+|---|---|---|
+| Right stick only flicked to first person, no camera control | Full 360° third-person camera, with sensitivity and invert | Fixed and seen |
+| Tank-style movement, turning on a pivot | Movement relative to the camera (the old way is an option) | Fixed and seen |
+| Camera clipping through walls and into characters in fights | Camera collision, over-the-shoulder view in tight spots, stays out of bodies. In a test sweep the camera inside bodies went from 1.5-3.3% of frames to none | Fixed and seen |
+| Enemies and dead guards pass through walls | Characters knocked into a wall are stopped by it | Fixed and seen (forced knock-back test) |
+| Frame rate drops, and a choppy feel | Precise frame timing, plus frame generation up to your refresh rate. Driving, menus and films still run at 30 before frame generation | Fixed and seen |
+| Long, slow level loads | Found the loading screen was making the game wait on itself. One measured load went from about 12 seconds to about 0.1 | Fixed and seen |
+| Sound effects sounding far away | Fixed how far sound effects carry. The overall mix is unchanged | Fixed and seen |
+| Bad enemy spawns (an enemy placed in a section that doesn't exist) | Guarded: the game carries on instead of breaking. The guard fired many times in the car level during testing, with no crash in that run | Fixed and seen |
+| Player stuck in walls and tight corners | Found the cause: the game's corner check counted stepping out of a corner as a hit. Replaced it | Fix is in |
+| Wrong hits: each person was tested as a single ball outside first person | Hit testing per body part | Fix is in |
+| Partner's driving is poor: chases at double the road speed | Capped to a sensible speed | Fix is in |
+| Cars stuck inside buildings or spinning in empty space | Rescue for the player's car | Fix is in |
+| Camera swings wildly in hand-to-hand fights | Limit on the camera jumping side to side | Fix is in |
+| SWAT officer bouncing between invisible walls | Stopped the AI from jumping every moment while touching a wall | Fix is in |
+| AI frozen at a point and never moving on | Gives up waiting for an unreachable point | Fix is in |
+| Cutscene never starts, or the loading screen never ends | A cutscene that fails to load is skipped after 3 tries. Airport lock-in guard | Fix is in |
+| Flashlight can never be picked up with unlimited ammo | The pickup rule allows it | Fix is in |
+| Low Gravity cheat never switches off | Fixed the toggle | Fix is in |
+| Crash before the Mansion boss, random lock-ups | I could not make it crash. I played that part with no crash, and added a guard against bad level data | Unproven |
+| Levels too dark | The remaster adds shading and effects, but it does not brighten the game | Not fixed |
+| Scenery pops in while driving | A longer draw distance risks overflowing the game's own limits, so I left it | Not fixed |
+| Freezes on some films, cutscene sound lagging after a pause | Nothing | Not fixed |
+| Awkward fence-climbing animation, legs sinking into the floor, sword stuck in hand | Nothing | Not fixed |
+| Clipping while flying the Logos | Nothing | Not fixed |
+| Cheats freezing or blocking progress | Nothing yet. Turn them off if you get stuck | Not fixed |
+
+This port is built from the Xbox version, not the PC release's code, so I can't say anything about the PC release's own crashes either way.
+
+# 🐞 Still open / known issues
+
+- One start point in the Post Office level can hang. I reached it by jumping straight there, not through normal play. I have never seen that happen again, it happened when a guard opened a locked door and I ran through it at the same time
+- Cheats can freeze the game or block progress in a few places. Turn them off if you get stuck. I advise you activate your cheats before launching for now.
+- The camera can lose sight of you for a few seconds when you're tight against a wall.
+- Some letters are missing in some languages.
+- Keyboard and mouse has had far less testing than controller.
+
+Reporting a bug? Tell me the level, the character, what you were doing and your graphics card, and attach the newest file from the logs folder.
+
+# Issues and future modes?
+
+**Issues:**
+
+1. The whole game.
+
+**Modes:**
+
+1. 4 Player online co op. Yes, 4 Player online co op. I can do it. Well...he can.
+
+# 📀 What you need
+
+- Windows 64-bit, and a graphics card with Direct3D 12 for the full experience
+- **Your own copy of Enter the Matrix for the original Xbox, USA version (Rev 1)**, as an **xiso** disc image (a `.xiso.iso` file, about 5.2 GB). A regular .iso of a different size will not work.
+  - To check yours: it should be **5,183,766,528 bytes** and have this SHA-1: `b0c5a9feebef7268e97ba7a32a2b3723785be690`. In PowerShell: `Get-FileHash "C:\path\to\your.xiso.iso" -Algorithm SHA1`
+
+PS2, GameCube, PC and other Xbox regions won't work. No game files are included and I can't help you find them. This is a fan project, not connected to the game's owners.
+
+Thanks to TGP482 for the Xbox XBE Recomp tool this is built on, and to the Real-ESRGAN team, whose upscaler made the HD textures possible.
+
+Have fun, and let me know how you get on. And please throw your issues on Github!
+
+Peace,
+Afsan
+
+---
+
+# 📖 TUTORIAL: setting it up
+
+1. Download the port and unzip it into its own folder. Don't run it from inside the zip.
+2. Open `EnterTheMatrix.exe`. Windows may warn you because it's a new program.
+3. Choose **LOAD GAME FILE**, then **CHOOSE ISO**, and pick your Xbox **xiso** (`.xiso.iso`, about 5.2 GB). If it is refused, check its size and SHA-1 against the ones in "What you need" above.
+4. Wait for the three green ticks: game file, file integrity, prepare the game. This took about half a minute on my PC (9800X3D) and will be longer on slower ones. You only do it again after an update.
+5. Pick a look: Original, Remastered or Ultra.
+6. Press **PLAY**. In the game, H shows the shortcuts and F1 brings the launcher back.
+
+Leave the .iso where it is afterwards, because the game reads from it. If you move it, just load it again.
+
+# 📖 TUTORIAL: HD Texture Pack
+
+1. Download all three parts of the HD Texture Pack from the Releases page (part 1 of 3, 2 of 3 and 3 of 3).
+2. Unzip each part into the folder that has `EnterTheMatrix.exe` in it. Say yes if Windows asks to merge folders. The textures end up in `textures\replacement`.
+3. In the launcher, open **MODS** and turn HD textures on.
+4. Play.
+
+---
+
+## Community builds
+
+These are made by other people. **We have not built or tested them**, so please report problems to their authors.
+
+- **Linux:** a build by [LeFinnaBust](https://github.com/LeFinnaBust/Enter-the-Linux-Remastered/releases). Players also report that the Windows build runs on Steam Deck through Proton, but we haven't tested that ourselves.
+- **iPhone, iPad and Mac:** a port by [AdamGoodApp](https://github.com/AdamGoodApp/Enter-the-Matrix-Remastered). It is build-it-yourself with Xcode. A copy of his work, with his name on every commit, is on the [`apple-community-port` branch](https://github.com/TheRealAfsan/Enter-the-Matrix-Remastered/tree/apple-community-port). It is separate from the Windows version.
+
+Thanks to jeremybris for the fix that lets discs without the media patch work (pull request #3).
+
+## Building from source
+
+Needs Visual Studio 2022 (Desktop development with C++), CMake and the LLVM tools. Run `game\build.bat`. The game's code is translated from your own disc on your PC; none of it is stored here.
+
+## Credits and licence
+
+Built on the Xbox XBE Recomp tool by TGP482 (MIT), included under `game/sdk` with our changes: see `game/sdk/LICENSE` and `game/sdk/THIRD_PARTY.txt`. HD textures were upscaled with Real-ESRGAN. Our own code is MIT, see `LICENSE`. This is a fan project, not affiliated with the game's owners.
+
+AI disclosure: Claude Code (by Anthropic) did much of the coding work on this project, with me directing and testing it.
