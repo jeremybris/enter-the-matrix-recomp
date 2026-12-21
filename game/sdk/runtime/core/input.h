@@ -24,6 +24,9 @@ void SetRaw(bool on);
 inline void (*g_quick_save)() = nullptr;
 inline void (*g_quick_load)() = nullptr;
 void Rumble(int port, uint16_t left, uint16_t right);
+// LOCAL (ETM): a short rumble of the host's own on top of what the game asks (the larger of the two runs), then back to
+// the game's values; the rumble strength applies. src/game/recomp_extras.cpp: gunshots
+void Pulse(int port, uint16_t left, uint16_t right, uint32_t ms);
 // LOCAL (ETM): the player's health 0..1, written by src/game/pad_feedback.cpp each time the HUD updates; the light bar
 // follows it while it keeps coming (input.cpp), and goes back to Matrix green when it stops (menus, movies)
 inline std::atomic<float> g_health{-1.0f};

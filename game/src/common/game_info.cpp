@@ -10,6 +10,9 @@ extern uint32_t etm_pad_bind[16], etm_key_bind[16];  // LOCAL (ETM): sdk/runtime
 // src/game/camera.cpp
 extern bool etm_free_camera, etm_free_movement, etm_invert_look_y, etm_invert_look_x;
 extern uint32_t etm_camera_sensitivity;
+// LOCAL (ETM): src/game/control_scheme.cpp and recomp_extras.cpp
+extern uint32_t etm_control_scheme, etm_game_fps, etm_hdr_paper_white, etm_hdr_peak;
+extern bool etm_shot_rumble, etm_recomp_row, etm_hdr_highlights;
 // sdk/runtime/core/input.cpp
 extern bool etm_pad_adaptive, etm_pad_health_light, etm_pad_follow;  // LOCAL (ETM): last two
 extern uint32_t etm_pad_paddles, etm_pad_rumble, etm_pad_deadzone_left, etm_pad_deadzone_right;  // LOCAL (ETM): pad_rumble
@@ -158,7 +161,14 @@ static std::vector<app::Option> EtmOptions() {
                 {"shadow_casters", nullptr, &etm_shadow_casters},  // LOCAL (ETM): issue #9, these four were never saved
                 {"aim_smoothing", nullptr, &etm_aim_smoothing},
                 {"aim_assist", nullptr, &etm_aim_assist},
-                {"reticle_style", nullptr, &etm_reticle_style}};
+                {"reticle_style", nullptr, &etm_reticle_style},
+                {"control_scheme", nullptr, &etm_control_scheme},  // LOCAL (ETM): control_scheme.cpp
+                {"shot_rumble", &etm_shot_rumble, nullptr},  // LOCAL (ETM): recomp_extras.cpp, these six
+                {"game_fps", nullptr, &etm_game_fps},
+                {"recomp_row", &etm_recomp_row, nullptr},
+                {"hdr_highlights", &etm_hdr_highlights, nullptr},
+                {"hdr_paper_white", nullptr, &etm_hdr_paper_white},
+                {"hdr_peak", nullptr, &etm_hdr_peak}};
     static const char* const kPad[16] = {"up", "down", "left", "right", "start", "back", "l3", "r3",
                                          "a", "b", "x", "y", "rb", "lb", "lt", "rt"};
     static const char* const kKey[16] = {"forward", "left", "back", "right", "focus", "walk", "jump", "punch",

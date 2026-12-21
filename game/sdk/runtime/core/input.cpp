@@ -46,6 +46,8 @@ SDL_Gamepad* g_pads[4] = {};
 // and go through the same family, light bar, rumble, remap and switch code; only the SDL calls are left out.
 int g_fake[4] = {};
 uint16_t g_rumble[4][2] = {};  // LOCAL (ETM): what the game last asked of each port's motors, before the strength
+uint16_t g_pulse[4][2] = {};   // LOCAL (ETM): the host's own short rumble (Pulse), over the game's while it lasts
+uint64_t g_pulse_end[4] = {};  // SDL ticks, 0 none
 uint32_t g_sent[4] = {~0u, ~0u, ~0u, ~0u};  // LOCAL (ETM): motor values last sent (left << 16 | right), for the log
 uint32_t g_led[4] = {~0u, ~0u, ~0u, ~0u};   // LOCAL (ETM): light bar colour last sent, ~0 none yet
 // LOCAL (ETM): from the script (ScriptedPad, outside g_lock): extra buttons held (bit = SDL_GamepadButton) and "pad2"
@@ -121,16 +123,29 @@ uint32_t RumbleStrength() {
 void ApplyRumble(int port) {
     if (!g_pads[port] && !g_fake[port]) return;
     const uint32_t k = RumbleStrength();
-    const uint16_t l = uint16_t(std::min<uint32_t>(g_rumble[port][0] * k / 100, 0xFFFF));
-    const uint16_t r = uint16_t(std::min<uint32_t>(g_rumble[port][1] * k / 100, 0xFFFF));
+    const bool pulse = g_pulse_end[port] != 0;  // LOCAL (ETM): the larger of the game's and the pulse's
+    const uint32_t gl = std::max<uint32_t>(g_rumble[port][0], pulse ? g_pulse[port][0] : 0);
+    const uint32_t gr = std::max<uint32_t>(g_rumble[port][1], pulse ? g_pulse[port][1] : 0);
+    const uint16_t l = uint16_t(std::min<uint32_t>(gl * k / 100, 0xFFFF));
+    const uint16_t r = uint16_t(std::min<uint32_t>(gr * k / 100, 0xFFFF));
     const uint32_t both = uint32_t(l) << 16 | r;
     if (PadLog() && both != g_sent[port])
-        LOGR("pad: rumble port %d left %u right %u (game %u %u, strength %u%%) on %s", port + 1, unsigned(l), unsigned(r),
-             unsigned(g_rumble[port][0]), unsigned(g_rumble[port][1]), k, SlotName(port));
+        LOGR("pad: rumble port %d left %u right %u (game %u %u,%s strength %u%%) on %s", port + 1, unsigned(l), unsigned(r),
+             unsigned(g_rumble[port][0]), unsigned(g_rumble[port][1]), pulse ? " pulse," : "", k, SlotName(port));
     g_sent[port] = both;
     // 0 ms: runs until set again, as the console's motors do. DualSense: SDL drives the haptic actuators in their
     // rumble-emulation mode (SDL_hidapi_ps5.c); trigger rumble is Xbox One only in SDL, the game has none anyway.
     if (g_pads[port]) SDL_RumbleGamepad(g_pads[port], l, r, 0);
+}
+
+// LOCAL (ETM): a pulse whose time is over gives the motors back to the game's values
+void EndPulses() {
+    const uint64_t now = SDL_GetTicks();
+    for (int port = 0; port < 4; port++) {
+        if (!g_pulse_end[port] || now < g_pulse_end[port]) continue;
+        g_pulse_end[port] = 0;
+        ApplyRumble(port);
+    }
 }
 
 // LOCAL (ETM): radial dead zone with rescale (no jump at the edge), on the raw SDL range -32768..32767. ETM_PAD_DEADZONE=l,r
@@ -526,6 +541,7 @@ Pad Poll(int port) {
     {
         std::lock_guard lock(g_lock);
         UpdatePads();
+        EndPulses();
         if (port >= 0 && port < 4 && g_fake[port]) {
             p.connected = true;  // LOCAL (ETM): simulated, neutral (ETM_PAD_DRIFT offsets it, the dead zone then applies)
             Drift(p);
@@ -604,6 +620,15 @@ void Rumble(int port, uint16_t left, uint16_t right) {
         LOGR("pad: rumble port %d left %u right %u asked, no controller there", port + 1, unsigned(left), unsigned(right));
     g_rumble[port][0] = left;
     g_rumble[port][1] = right;
+    ApplyRumble(port);
+}
+
+void Pulse(int port, uint16_t left, uint16_t right, uint32_t ms) {
+    std::lock_guard lock(g_lock);
+    if (port < 0 || port >= 4) return;
+    g_pulse[port][0] = left;
+    g_pulse[port][1] = right;
+    g_pulse_end[port] = SDL_GetTicks() + std::max<uint32_t>(ms, 1);
     ApplyRumble(port);
 }
 

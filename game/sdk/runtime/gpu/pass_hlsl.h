@@ -67,10 +67,13 @@ float3 pq(float3 nits) {
     float3 y = pow(saturate(nits / 10000), 0.1593017578125);
     return pow((0.8359375 + 18.8515625 * y) / (1 + 18.6875 * y), 78.84375);
 }
-// p0.x: SDR white nits
+// p0.x: SDR white nits. LOCAL (ETM): p0.y: peak over white, 1 = none: what is close to white in the game's frame is
+// stretched up towards the peak (the game only ever drew 0..1); the panel stays at white
 float4 psmain(float4 pos : SV_Position) : SV_Target {
     int3 px = int3(pos.xy, 0);
     float3 f = to_linear(frame.Load(px).rgb);
+    float m = saturate(max(f.r, max(f.g, f.b)));
+    f *= 1 + (p0.y - 1) * m * m * m * m;
     float4 u = ui.Load(px);
     float3 panel = to_linear(u.a > 0 ? u.rgb / u.a : 0);
     return float4(pq(mul(k709To2020, lerp(f, panel, u.a)) * p0.x), 1);

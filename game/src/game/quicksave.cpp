@@ -351,11 +351,13 @@ X86_FUNC(sub_000E9D70) {
 // 2. Shortcut: Back+L3 save, Back+R3 load, Back+Y TEST jump (only with ETM_QS_TEST_LOADPOINT). While Back is held it is
 //    kept from the game; a Back press with no chord is handed over on release for 0.15 s.
 void EtmPs2Pad(int port, input::Pad& p);  // LOCAL (ETM) ps2_controls.cpp
+void EtmSchemePad(int port, input::Pad& p);  // LOCAL (ETM) control_scheme.cpp
 void EtmKeyboardMerge(int port, input::Pad& p);  // keyboard.cpp
 static void QuickSavePad(int port, input::Pad& p);
 bool EtmPaused() { return Paused(kernel::R32(kHud)); }
 void EtmQuickSavePad(int port, input::Pad& p) {
     QuickSavePad(port, p);
+    EtmSchemePad(port, p);  // LOCAL (ETM): Modern 1's buttons and sticks (control_scheme.cpp), before the keyboard's
     EtmPs2Pad(port, p);  // after the Back + L3 shortcut, which reads the real stick click
     EtmKeyboardMerge(port, p);
 }

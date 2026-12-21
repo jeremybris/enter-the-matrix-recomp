@@ -11,6 +11,7 @@
 #include "kernel/kernel.h"
 
 X86_EXTERN_FUNC(__imp__sub_001FACB0);
+bool EtmFrameTick();  // LOCAL (ETM): recomp_extras.cpp
 
 extern thread_local bool g_etm_no_vblank_wait;
 
@@ -52,6 +53,9 @@ HLE_STDCALL(D3DDevice_IsBusy, 0) {
 // inside the section, so mark it already served. BlockUntilVerticalBlank must also return at once (d3d8.cpp).
 X86_FUNC(sub_001FACB0) {
     if (t_load_screen) kernel::W32(0x3874C0, kernel::R32(0x38730C) - kernel::R32(0x33D734));
+    // LOCAL (ETM): gunshot rumble, the Recomp row, the game frame rate. With a rate chosen the wait is done there on the
+    // host's clock, so the limiter's is served and this thread's other vertical blank waits return at once (d3d8.cpp).
+    else g_etm_no_vblank_wait = EtmFrameTick();
     __imp__sub_001FACB0(ctx, base);
 }
 

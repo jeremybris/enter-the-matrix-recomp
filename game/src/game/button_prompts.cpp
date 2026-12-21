@@ -17,7 +17,7 @@
 #include "kernel/memory.h"
 #include "keyboard.h"
 
-extern bool etm_free_camera;  // camera.cpp: first person is on R3 while it is on
+bool EtmFreeCameraOn();  // control_scheme.cpp: Modern 2's free camera; first person is on R3 while it is on
 
 extern bool etm_ps2_controls;  // ps2_controls.cpp: the PlayStation 2 layout on foot
 
@@ -183,7 +183,7 @@ X86_FUNC(sub_00148DE0) {
         in += c;
     }
     if (!Sentence(in)) return;
-    const std::u16string out = keys ? Replace(in, KeyWords(vehicle)) : Substitute(in, kNames[family - 1], preset, etm_free_camera);
+    const std::u16string out = keys ? Replace(in, KeyWords(vehicle)) : Substitute(in, kNames[family - 1], preset, EtmFreeCameraOn());
     if (out == in) return;
     if (const uint32_t va = GuestCopy(out)) ctx.eax = va;
 }

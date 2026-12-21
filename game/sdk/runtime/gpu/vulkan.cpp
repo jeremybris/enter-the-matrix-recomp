@@ -35,6 +35,9 @@ using Microsoft::WRL::ComPtr;
 
 float etm_present_aspect();  // LOCAL (ETM): src/game/ultrawide.cpp
 
+extern bool etm_hdr_highlights;  // LOCAL (ETM): src/game/recomp_extras.cpp
+extern uint32_t etm_hdr_paper_white, etm_hdr_peak;
+
 namespace gpu {
 
 namespace {
@@ -3027,7 +3030,13 @@ void VulkanBackend::DrawHdr10Frame(Target* t, Image& bb) {
     Transition(out_[1], kReadOnly);
     SetBlitTarget(bb);
     const VkImageView views[kStages] = {out_[0].view, out_[1].view};
-    float c[4] = {paper_nits_};
+    // LOCAL (ETM): HDR highlights (src/game/recomp_extras.cpp): the player's paper white and peak
+    float paper = paper_nits_, stretch = 1.0f;
+    if (etm_hdr_highlights) {
+        if (etm_hdr_paper_white) paper = float(std::clamp(etm_hdr_paper_white, 40u, 1000u));
+        stretch = std::max(float(std::clamp(etm_hdr_peak, 80u, 10000u)) / paper, 1.0f);
+    }
+    float c[4] = {paper, stretch};
     DrawFullScreen(p, c, sizeof(c), views);
 }
 

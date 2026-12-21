@@ -36,6 +36,7 @@ X86_EXTERN_FUNC(__imp__sub_0017DD30);
 X86_EXTERN_FUNC(__imp__sub_00138890);
 
 #include "ps2_controls.h"
+#include "control_scheme.h"  // LOCAL (ETM): Original / Modern 1 / Modern 2
 #include "keyboard.h"
 
 namespace etm_lockon {
@@ -103,7 +104,7 @@ bool Enabled(bool setting, const char* variable) {
     const char* v = std::getenv(variable);
     return setting && (!v || std::strcmp(v, "0") != 0);
 }
-bool CameraOn() { return Enabled(etm_free_camera, "ETM_FREE_CAMERA"); }
+bool CameraOn() { return EtmControlScheme() == 2 && Enabled(etm_free_camera, "ETM_FREE_CAMERA"); }  // LOCAL (ETM): control_scheme.cpp
 // movement needs a camera that does not follow the body
 bool MovementOn() { return CameraOn() && Enabled(etm_free_movement, "ETM_FREE_MOVEMENT"); }
 bool SmoothOn() { return Enabled(true, "ETM_SMOOTH_MOVEMENT"); }
@@ -776,7 +777,7 @@ X86_FUNC(sub_00193190) {
     const uint32_t previous = kernel::R32(bits_va);
     {
         EtmPs2Config config;  // LOCAL (ETM): PS2 layout = the game's Config C strafing (ps2_controls.cpp)
-        __imp__sub_00193190(ctx, base);
+        EtmSchemeInput(ctx, base, bits_va == 0x3764D0);  // LOCAL (ETM): the original, with Modern 1's sidestep (control_scheme.cpp)
     }
     if (bits_va == 0x3764D0) EtmPs2Log(kernel::R32(bits_va));
 
