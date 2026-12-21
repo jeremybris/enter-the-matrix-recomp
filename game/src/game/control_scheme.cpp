@@ -33,7 +33,7 @@ X86_EXTERN_FUNC(__imp__sub_00193190);
 extern bool etm_free_camera;  // camera.cpp
 extern bool etm_game_loaded;  // keyboard.cpp
 
-uint32_t etm_control_scheme = 2;
+uint32_t etm_control_scheme = 1;
 
 namespace {
 constexpr uint32_t kScheme = 0x377008;     // the game's Controller Config (0 A, 1 B, 2 C)
@@ -182,7 +182,7 @@ RegisterRow r_scheme("Controls", Choice("Control scheme", &etm_control_scheme, {
                                         "stick and camera-relative movement (the Free camera and Free movement settings)."));
 struct Defaults {
     Defaults() {
-        AddResetter([] { etm_control_scheme = 2; });
+        AddResetter([] { etm_control_scheme = 1; });
     }
 } g_defaults;
 }  // namespace
