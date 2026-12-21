@@ -66,4 +66,18 @@ void BringOldSaves(const std::filesystem::path& hdd) {
     if (!found) return;
     std::ofstream(done) << "Saved games of the old version were copied here once:\n" << note;
 }
+
+// The old port's two programs, left behind when this version is put in the same folder (a RecompLauncher update
+// does that). They no longer run with anything here and are mistaken for the game: removed at each start.
+void RemoveOldPrograms() {
+    for (const wchar_t* name : {L"etm.exe", L"etm_rev0.exe"}) {
+        std::error_code ec;
+        fs::path p = ExeDir() / name;
+        if (!fs::is_regular_file(p, ec)) continue;
+        if (fs::remove(p, ec))
+            LOGR("old program: %s removed", p.filename().string().c_str());
+        else
+            LOGR("old program: %s could not be removed: %s", p.filename().string().c_str(), ec.message().c_str());
+    }
+}
 }  // namespace app

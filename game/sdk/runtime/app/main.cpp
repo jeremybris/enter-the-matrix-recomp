@@ -310,6 +310,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (in_game_launcher) log += "-launcher";
     logx::Init((app::ExeDir() / "logs").string(), log, relaunched);
     app::Load();
+    app::RemoveOldPrograms();  // LOCAL (ETM): old_saves.cpp
     // LOCAL (ETM): the game here is the other USA release: its executable takes over, this one waits as its parent
     if (!in_game_launcher && app::ProbeGame().state == 3) {
         const int code = app::RunSibling(true);
