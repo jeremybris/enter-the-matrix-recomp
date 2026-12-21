@@ -2,17 +2,20 @@
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
   "name": "Enter the Matrix Remastered",
-  "repo": "TheRealAfsan/Enter-the-Matrix-Remastered",
+  "repo": "jeremybris/enter-the-matrix-recomp",
   "inputs": [
     {
       "id": "game",
-      "label": "Your disc image (.iso) of Enter the Matrix for the original Xbox, USA release (Rev 1).",
+      "label": "Your copy of Enter the Matrix for the original Xbox, USA (the first release or Rev 1): its disc image (.iso), or the folder extracted from it, with default.xbe.",
       "formats": [
         {
           "type": "file",
           "extensions": [
             "iso"
           ]
+        },
+        {
+          "type": "folder"
         }
       ]
     }
@@ -301,6 +304,95 @@
       "advanced": true,
       "when": {
         "ultrawide": "true"
+      }
+    },
+    {
+      "id": "game_fps",
+      "label": "Game frame rate",
+      "help": "How fast the game itself runs during play. Original keeps the game's own limiter. The frame rate cap and VSync still limit what is shown: raise them too.",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Original",
+          "set": {
+            "game_fps": "0"
+          }
+        },
+        {
+          "label": "30 fps",
+          "set": {
+            "game_fps": "30"
+          }
+        },
+        {
+          "label": "60 fps",
+          "set": {
+            "game_fps": "60"
+          }
+        },
+        {
+          "label": "120 fps",
+          "set": {
+            "game_fps": "120"
+          }
+        },
+        {
+          "label": "Unlimited",
+          "set": {
+            "game_fps": "999"
+          }
+        }
+      ],
+      "defaults": {
+        "game_fps": "0"
+      },
+      "advanced": true
+    },
+    {
+      "id": "hdr_highlights",
+      "label": "HDR highlights",
+      "help": "With Windows HDR on and the Vulkan renderer: the brightest parts of the picture are stretched up to the peak brightness.",
+      "group": "Display",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "hdr_highlights": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "hdr_highlights": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "hdr_highlights": "false"
+      },
+      "advanced": true,
+      "when": {
+        "renderer": "\"vulkan\""
+      }
+    },
+    {
+      "id": "hdr_peak",
+      "label": "HDR peak brightness",
+      "help": "How bright highlights get with HDR highlights on, in nits. Set it to your screen's peak.",
+      "group": "Display",
+      "slider": {
+        "key": "hdr_peak",
+        "min": 400,
+        "max": 2000,
+        "step": 100,
+        "format": "%d"
+      },
+      "defaults": {
+        "hdr_peak": "1000"
+      },
+      "advanced": true,
+      "when": {
+        "hdr_highlights": "true"
       }
     },
     {
@@ -609,6 +701,58 @@
       }
     },
     {
+      "id": "control_scheme",
+      "label": "Control scheme",
+      "help": "Original: the console's controls, untouched. Modern 1: right trigger fires, left stick sidesteps, right stick turns and looks. Modern 2: free camera on the right stick and camera-relative movement.",
+      "group": "Controls",
+      "choices": [
+        {
+          "label": "Original",
+          "set": {
+            "control_scheme": "0"
+          }
+        },
+        {
+          "label": "Modern 1",
+          "set": {
+            "control_scheme": "1"
+          }
+        },
+        {
+          "label": "Modern 2",
+          "set": {
+            "control_scheme": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "control_scheme": "2"
+      }
+    },
+    {
+      "id": "shot_rumble",
+      "label": "Gunshot rumble",
+      "help": "A short pulse each time you fire, in every control scheme.",
+      "group": "Controls",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "shot_rumble": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "shot_rumble": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "shot_rumble": "true"
+      }
+    },
+    {
       "id": "skip_intro",
       "label": "Skip intro videos",
       "help": "Goes straight to the menu when the game starts.",
@@ -629,6 +773,30 @@
       ],
       "defaults": {
         "skip_intro": "true"
+      },
+      "advanced": true
+    },
+    {
+      "id": "recomp_row",
+      "label": "Recomp row in Options",
+      "help": "Adds \"Recomp\" to the game's own Options screen. It opens the port's settings, as F1 does.",
+      "group": "Tuning",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "recomp_row": "false"
+          }
+        },
+        {
+          "label": "On",
+          "set": {
+            "recomp_row": "true"
+          }
+        }
+      ],
+      "defaults": {
+        "recomp_row": "true"
       },
       "advanced": true
     }
