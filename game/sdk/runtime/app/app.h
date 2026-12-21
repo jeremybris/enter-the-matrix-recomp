@@ -17,7 +17,7 @@ struct Pad;
 namespace app {
 
 // LOCAL (ETM): the port's version, set here only
-inline constexpr const char* kVersion = "0.11.0";
+inline constexpr const char* kVersion = "0.11.1";
 // LOCAL (ETM): the game's presents so far, for the FPS in the window title (title_stats.cpp)
 inline std::atomic<uint64_t> g_frames_presented{0};
 inline std::atomic<uint64_t> g_frames_shown{0};  // LOCAL (ETM): pictures on the screen, the generated ones too (gpu\framegen.cpp)
@@ -97,6 +97,8 @@ struct LiveStats {
 LiveStats ReadLiveStats();
 
 std::filesystem::path ExeDir();
+// LOCAL (ETM), old_saves.cpp: once, copies the old port's saved games into this hard disk folder
+void BringOldSaves(const std::filesystem::path& hdd);
 // the game in assets (game_files.cpp): its folder and this executable's xbe, from the extracted files or a disc
 // image (.iso), which it mounts as D:; false after telling the player what is missing
 struct GameFiles {
