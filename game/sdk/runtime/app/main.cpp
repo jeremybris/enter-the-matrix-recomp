@@ -260,7 +260,7 @@ uint32_t RefreshRate() {
 uint32_t ScreenRefreshRate() { return RefreshRate(); }  // LOCAL (ETM)
 
 // LOCAL (ETM): the frame rate setting as a number, 0 for no limit. With VSync no more than the screen's rate can be
-// shown; frames made faster than that only queue up, and the rate then falls to about half of it.
+// shown, so the game is not run faster than that.
 uint32_t FrameRateLimit() {
     uint32_t cap = Get().fps_cap;
     if (cap == kFpsCapRefresh) return RefreshRate();

@@ -10,8 +10,9 @@
 //    is the console's own rate. At any other the wait is done
 //    here on the host's clock instead, the limiter is told its wait is served, and the rate each frame really had is
 //    written to [0x376430], so the world keeps its speed. The front end asks for two blanks a frame and is written for
-//    that pace, so it keeps it. The same rate also limits the frames shown (EtmPace, d3d8.cpp). That is needed: with this wait
-//    alone and VSync on, 120 and up fell to about half (measured on a 143 Hz screen).
+//    that pace, so it keeps it. The same rate also limits the frames shown (EtmPace, d3d8.cpp).
+//    Measured on a 144 Hz screen, both releases, changed while playing: 30, 60, 90 and 120 are held exactly, 240, the
+//    screen's rate and no limit give 144 with VSync on, and the world makes 60 steps a second at every rate.
 //
 // 3. HDR highlights (settings hdr_highlights, hdr_paper_white, hdr_peak): read by the Vulkan renderer's HDR10 pass.
 #include <chrono>
@@ -92,11 +93,27 @@ void SpeedProbe(std::chrono::steady_clock::time_point now) {
     uint32_t bits = kernel::R32(kNominal);
     float nominal;
     std::memcpy(&nominal, &bits, 4);
-    LOGR("etm: speed probe: %u frames, %u steps, interval %u, rate %.1f", frames, steps - steps_then, kernel::R32(kInterval),
-         double(nominal));
+    const double secs = std::chrono::duration<double>(now - since).count();
+    LOGR("etm: speed probe: %u frames, %u steps, interval %u, rate %.1f, %.3f s, shown %.1f", frames, steps - steps_then,
+         kernel::R32(kInterval), double(nominal), secs, app::ReadLiveStats().shown);
     since = now;
     frames = 0;
     steps_then = steps;
+}
+
+// ETM_FPS_SCRIPT="50:4:30v,60v,1v,0n": from 50 s on, a new fps_cap setting every 4 s, with VSync (v) or without (n)
+void FpsScript(std::chrono::steady_clock::time_point now) {
+    static const char* script = std::getenv("ETM_FPS_SCRIPT");
+    if (!script || !*script) return;
+    static const auto start = now;
+    static double due = std::strtod(script, const_cast<char**>(&script)), every = std::strtod(script + 1, const_cast<char**>(&script));
+    if (std::chrono::duration<double>(now - start).count() < due || (*script != ':' && *script != ',')) return;
+    due += every;
+    char* end;
+    app::Get().fps_cap = uint32_t(std::strtoul(script + 1, &end, 10));
+    app::Get().vsync = *end == 'v';
+    script = *end ? end + 1 : end;
+    LOGR("etm: fps script: fps_cap %u, vsync %d, limit %u", app::Get().fps_cap, int(app::Get().vsync), app::FrameRateLimit());
 }
 
 // true: the frame's wait was done here
@@ -152,6 +169,7 @@ bool GameFrameRate() {
 // Once a frame on the game's thread, from the limiter's hook (hooks.cpp). True: the limiter's wait is already served.
 bool EtmFrameTick() {
     ShotRumble();
+    FpsScript(std::chrono::steady_clock::now());
     EtmRecompMenuTick();
     return GameFrameRate();
 }
