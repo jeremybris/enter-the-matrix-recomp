@@ -28,6 +28,7 @@
 #include "app/launcher_api.h"
 #include "core/log.h"
 #include "kernel/kernel.h"
+#include "kernel/memory.h"
 
 X86_EXTERN_FUNC(__imp__sub_00193190);
 extern bool etm_free_camera;  // camera.cpp
@@ -131,7 +132,7 @@ void Input(X86Context& ctx, uint8_t* base, bool player_one) {
     const uint32_t arg7 = kernel::R32(ctx.esp + 0x1C), arg11 = kernel::R32(ctx.esp + 0x2C) & 0xFF;
     float diff = ReadF(ctx.esp + 0x20) - ReadF(ctx.esp + 0x24);
     const uint32_t level = kernel::R32(0x376FD0);
-    const bool steer = arg7 || arg11 || (level >= 0x10000 && level < 0x03FFF000 && !(level & 3) && kernel::R32(level + 0xF8) == 7);
+    const bool steer = arg7 || arg11 || (level >= 0x10000 && level < 0x03FFF000 && !(level & 3) && mem::IsCommitted(level + 0xF8) && kernel::R32(level + 0xF8) == 7);
     if (steer) {
         Laid right, left;
         if (right.Put(self, kStickRight, s > 0.0f ? s : 0.0f)) left.Put(self, kStickLeft, s < 0.0f ? -s : 0.0f);

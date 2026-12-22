@@ -30,6 +30,7 @@
 #include "core/log.h"
 #include "cpu/x86_ops.h"
 #include "kernel/kernel.h"
+#include "kernel/memory.h"
 
 X86_EXTERN_FUNC(__imp__sub_00148A00);
 
@@ -53,6 +54,11 @@ constexpr uint32_t kOptionsScreen = 8, kOptionsPick = 0xC90;
 constexpr uint32_t kNoLimit = 999;
 
 bool Pointer(uint32_t p) { return p >= 0x10000 && p < 0x03FFF000 && !(p & 3); }
+// A field of a game object, 0 when the object is gone. While a level loads, the game's pointers (the player's, for
+// one) still name objects of the level before, whose memory it has given back: reading there is an access violation.
+uint32_t Field(uint32_t object, uint32_t offset) {
+    return Pointer(object) && mem::IsCommitted(object + offset) ? kernel::R32(object + offset) : 0;
+}
 bool Env(const char* name) {
     const char* v = std::getenv(name);
     return v && *v && std::strcmp(v, "0") != 0;
@@ -61,8 +67,8 @@ bool Env(const char* name) {
 void ShotRumble() {
     static uint32_t last_actor = 0, last_weapon = 0, last_rounds = 0;
     const uint32_t actor = kernel::R32(kPlayerActor);
-    const uint32_t weapon = Pointer(actor) ? kernel::R32(actor + kActorWeapon) : 0;
-    if (!Pointer(weapon)) {
+    const uint32_t weapon = Field(actor, kActorWeapon);
+    if (!Pointer(weapon) || !mem::IsCommitted(weapon + kWeaponRounds)) {
         last_weapon = 0;
         return;
     }
@@ -92,7 +98,7 @@ void SpeedProbe(std::chrono::steady_clock::time_point now) {
     frames++;
     if (now - since < std::chrono::seconds(1)) return;
     const uint32_t world = kernel::R32(0x3746E0);
-    const uint32_t steps = Pointer(world) ? kernel::R32(world + 0x1658) : 0;
+    const uint32_t steps = Field(world, 0x1658);
     uint32_t bits = kernel::R32(kNominal);
     float nominal;
     std::memcpy(&nominal, &bits, 4);
@@ -154,7 +160,7 @@ bool GameFrameRate() {
 
 void RecompRow() {
     const uint32_t fe = kernel::R32(kFrontEnd);
-    if (!Pointer(fe) || kernel::R32(fe + 0x20) != kOptionsScreen || kernel::R32(fe + 0x24) != 1 || kernel::R32(fe + kOptionsPick) != 4) return;
+    if (Field(fe, 0x20) != kOptionsScreen || Field(fe, 0x24) != 1 || Field(fe, kOptionsPick) != 4) return;
     kernel::W32(fe + kOptionsPick, 5);
     LOGR("etm: Options > Recomp: launcher");
     app::OpenLauncherOverGame();

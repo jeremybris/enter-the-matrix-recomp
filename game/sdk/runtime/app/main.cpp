@@ -312,7 +312,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     app::Load();
     app::RemoveOldPrograms();  // LOCAL (ETM): old_saves.cpp
     // LOCAL (ETM): the game here is the other USA release: its executable takes over, this one waits as its parent
-    if (!in_game_launcher && app::ProbeGame().state == 3) {
+    // (not for --prepare: it is given its own game, which may be another than the remembered one; RunPrepare hands over)
+    if (!in_game_launcher && !std::wcsstr(GetCommandLineW(), L"--prepare") && app::ProbeGame().state == 3) {
         const int code = app::RunSibling(true);
         if (code >= 0) {
             TerminateProcess(GetCurrentProcess(), UINT(code));
