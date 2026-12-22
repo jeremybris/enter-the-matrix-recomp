@@ -20,6 +20,10 @@
 00110E80  00115870  stored at 0x20BFAD, which is 0x21543D in the first release
 00111530  00115EE0  function
 001117F0  001161A0  function
+001125D0  00116F70  function
+00112680  00117020  function
+001127C0  00117160  function
+00112850  001171F0  function
 001141B0  00118B60  function; other text numbers in it, the hook only wraps it
 00118170  0011CAF0  function
 001185E0  0011CF80  function; its layout arithmetic differs, the hook only wraps it
@@ -46,6 +50,8 @@
 00127EF0  0012C650  function
 00128830  0012CF90  function
 0012A1F0  0012E950  function
+0012DEE0  001324F0  called by 1 of 1 matched calls; the first release has one page less
+0012DF70  00132570  function; only the jump table after it differs
 00132AD0  00136F00  function
 00132B00  00136F30  function
 00132CA0  001370D0  function
@@ -64,10 +70,13 @@
 00148A00  0014CDC0  function
 00148DE0  0014D1A0  function
 00148ED0  0014D290  function
+0014BBC0  0014FF90  function
 0014ED50  00153370  function
+00152C40  001500E0  button bar; the call after the Options list is drawn
 00153380  00157530  called by 3 of 3 matched calls; same code with the front end's fields 4 lower
 001550D0  00159400  function; one front end field 4 lower
 00155155  00159485  in sub_001550D0
+00157A40  0015BD00  Options screen's update, holds the mapped call at 0x157B9A; fields 4 lower
 00157B9F  0015BE78  Options builder, after its Select: found by the call and the code before it
 00158450  0015CAA0  function; front end fields 4 lower, screen numbers one lower
 00159440  00160A50  function
@@ -131,6 +140,7 @@
 002105E2  00219B22  in sub_002105A0, aligned by instructions
 00210770  00219CB0  function
 002159DC  0021EEC3  the test before the film loop; the count is in ebx there (ebp in Rev 1)
+00216D60  00220160  function
 0022A160  00233160  function
 0022A710  00233710  function
 0027D26C  0028626C  function
@@ -345,6 +355,7 @@
 003182B3  003212B3  XDK library code, 0x9000 higher in the first release
 0031831F  0032131F  XDK library code, 0x9000 higher in the first release
 00326720  0032F720  named by 60 of 60 matched instructions
+00326918  0032F918  named by 16 of 16 matched instructions
 00329214  003321DC  named by 7 of 7 matched instructions
 00329390  00332358  the string "d:\movies\bandai.vid" (the one before it is named by 7 of 7 instructions)
 0032D244  003369D4  named by 27 of 27 matched instructions
@@ -352,6 +363,8 @@
 00335560  0033F3E0  named by 2 of 2 matched instructions
 0033556C  0033F3EC  named by 2 of 2 matched instructions
 003396FC  0034354C  named by 3 of 3 matched instructions
+00339A18  00343868  named by 6 of 6 matched instructions
+00339A20  00343870  named by 11 of 11 matched instructions
 00339BE0  00343A28  the instructions using its neighbours pair up one for one
 0033BF10  00345D58  named by 4 of 4 matched instructions
 0033D734  0034757C  named by 3 of 3 matched instructions
@@ -363,9 +376,11 @@
 00373660  0038B5F8  named by 14 of 14 matched instructions
 00373684  0038B61C  named by 10 of 10 matched instructions
 00373688  0038B620  named by 13 of 13 matched instructions
+003736F0  0038B688  named by 28 of 28 matched instructions
 00373758  0038B6F0  named by 3 of 3 matched instructions
 00373840  0038B7D8  named by 5 of 5 matched instructions
 003746E0  0038C678  named by 43 of 43 matched instructions
+00374B8C  0038CB24  named by 53 of 53 matched instructions
 00375028  0038CFC0  named by 17 of 17 matched instructions
 003750B8  0038D050  named by 24 of 24 matched instructions
 00375AC8  0038DA60  named by 3 of 3 matched instructions
@@ -385,6 +400,13 @@
 00376560  0038E4F8  named by 13 of 13 matched instructions
 00376578  0038E510  named by 10 of 10 matched instructions
 0037657C  0038E514  named by 7 of 7 matched instructions
+003766B8  0038E650  named by 43 of 43 matched instructions
+00376754  0038E6EC  named by 55 of 55 matched instructions
+00376760  0038E6F8  named by 32 of 32 matched instructions
+00376764  0038E6FC  named by 53 of 53 matched instructions
+00376768  0038E700  named by 56 of 56 matched instructions
+0037676C  0038E704  named by 3 of 3 matched instructions
+00376788  0038E720  named by 7 of 7 matched instructions
 00376A00  0038E998  named by 41 of 41 matched instructions
 00376A04  0038E99C  named by 42 of 42 matched instructions
 00376A44  0038E9DC  named by 1 of 1 matched instructions
@@ -402,6 +424,7 @@
 00376FDC  0038EF74  named by 4 of 4 matched instructions
 00376FE4  0038EF7C  named by 5 of 5 matched instructions
 00377008  0038EFA0  named by 6 of 6 matched instructions
+00377054  0038EFEC  named by 2 of 2 matched instructions
 003770A8  0038F040  named by 1 of 1 matched instructions
 003775A4  0038F53C  0x3775A0 + 4, which 3 of 3 instructions name
 003781F0  00390188  named by 2 of 2 matched instructions
@@ -416,3 +439,4 @@
 003874C0  003AA0C0  named by 2 of 2 matched instructions
 00397FE0  003BABE0  named by 5 of 5 matched instructions
 0039805C  003BAC5C  named by 11 of 11 matched instructions
+0039AD00  003BD8F8  named by 17 of 17 matched instructions

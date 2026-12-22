@@ -1,4 +1,4 @@
-// LOCAL (ETM): the shortcut menu (H or F1) and the live F-key toggles. Notes: research\shortcuts.md. Not built, not run.
+// LOCAL (ETM): the shortcut menu (H) and the live F-key toggles. Notes: research\shortcuts.md. Not built, not run.
 // Keys come through kGame.message (window thread, before the host's own key handling); the menu and the toast are drawn
 // by the host's ImGui frame (kGame.ui -> EtmShortcutsUi, called from game_info.cpp), so they sit over the picture (menu: the
 // screen's top right corner, statistics: its top left), take no focus (NoInputs/NoNav) and never pause the game.
@@ -31,7 +31,8 @@ extern bool etm_free_camera, etm_quick_save, etm_quick_save_pad;
 extern uint32_t etm_pad_paddles;
 extern bool etm_cheat_health, etm_cheat_focus, etm_cheat_ammo;  // cheats.cpp
 
-bool etm_shortcut_menu = true;  // settings key shortcut_menu: H opens the menu (F1 is the launcher)
+bool etm_shortcut_menu = true;  // settings key shortcut_menu: H opens the menu (F1 is the settings)
+void EtmRecompMenuKey();         // recomp_menu.cpp
 
 namespace {
 
@@ -54,7 +55,7 @@ void ToastText(const std::string& s) {
     g_toast_at = Clock::now();
 }
 
-// effects presets as the launcher's Original / Remastered / Ultra (launcher.cpp SetEffect lines)
+// effects presets as the Look row's Original / Remastered / Ultra (launcher.cpp SetEffect lines)
 enum { kOriginal, kRemastered, kUltra, kCustom };
 int CurrentPreset() {
     const auto& s = app::Get();
@@ -88,7 +89,7 @@ void Handle(WPARAM vk) {
             Toast("Motion blur", s.motion_blur);
             break;
         case VK_F3:
-            if (s.renderer != app::Renderer::D3D12) {
+            if (app::g_renderer != app::Renderer::D3D12) {
                 ToastText("Frame generation needs the Direct3D 12 renderer");
                 return;
             }
@@ -152,11 +153,9 @@ bool OnMessage(void*, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result)
     }
     if (msg != WM_KEYDOWN) return false;
     const bool repeat = (lp & (1 << 30)) != 0;
-    if (wp == VK_F1) {  // the launcher, over the running game: most settings change at once
-        if (!repeat && !app::LauncherOverGame()) {
-            LOGR("Shortcut: launcher");
-            if (!app::OpenLauncherOverGame()) ToastText("Could not open the launcher");
-        }
+    if (app::launcher::Listening()) return false;  // the key is for the row that waits for one
+    if (wp == VK_F1) {  // the port's settings, in the game's own menu
+        if (!repeat) EtmRecompMenuKey();
         *result = 0;
         return true;
     }
@@ -280,7 +279,7 @@ void EtmShortcutsUi() {
             if (v.gpu >= 0) ImGui::Text("GPU  %.0f%%  %s", v.gpu, v.gpu_name.c_str());
             else ImGui::Text("GPU  %s", v.gpu_name.c_str());
             ImGui::Text("RAM  %.1f GB   VRAM  %.1f GB", v.ram_gb, v.vram_gb);
-            ImGui::Text("%ux%u  %s", v.width, v.height, app::RendererName(app::Get().renderer));
+            ImGui::Text("%ux%u  %s", v.width, v.height, app::RendererName(app::g_renderer));
             const bool fg = app::Get().frame_generation;
             ImGui::Text("Frame generation");
             ImGui::SameLine();
@@ -328,7 +327,7 @@ void EtmShortcutsUi() {
     ImGui::TextColored(kGrey, "   H or Esc closes this");
     ImGui::Separator();
     Row(col, "H", "This menu");
-    Row(col, "F1", "Launcher (the game keeps running)");
+    Row(col, "F1", "Recomp settings");
     Row(col, "F2", "Motion blur: ", onoff(s.motion_blur), s.motion_blur);
     Row(col, "F3", "Frame generation: ", onoff(s.frame_generation), s.frame_generation);
     Row(col, "F4", "On-screen statistics: ", s.stats_overlay == 0 ? "OFF" : s.stats_overlay == 1 ? "FPS" : "FULL", s.stats_overlay != 0);
@@ -364,7 +363,7 @@ void EtmShortcutsUi() {
             ImGui::TextColored(kGrey, "%s", b);
             ImGui::PopTextWrapPos();
         } else {
-            ImGui::TextColored(kGrey, "Edge back buttons: off (launcher, Controls)");
+            ImGui::TextColored(kGrey, "Edge back buttons: off (Recomp, Controls)");
         }
     }
     ImGui::End();
@@ -373,13 +372,14 @@ void EtmShortcutsUi() {
 namespace {
 using namespace app::launcher;
 RegisterRow r_shortcuts("Game", Toggle("Shortcut menu (H)", &etm_shortcut_menu,
-                                       "H opens a list of every shortcut with the live state of each toggle. F1 opens the "
-                                       "launcher over the running game. F3 frame generation, F4 statistics, F6 effects preset, F7 ambient occlusion, F8 free camera."));
+                                       "H opens a list of every shortcut with the live state of each toggle. F1 opens these "
+                                       "settings. F3 frame generation, F4 statistics, F6 effects preset, F7 ambient occlusion, F8 free camera."));
 }  // namespace
 
 // installs the key hook (called once from game_info.cpp via the kGame table: message = EtmShortcutsMessage)
 bool EtmKeyboardMessage(uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result);  // keyboard.cpp
 bool EtmShortcutsOpen() { return g_open; }
+void EtmToast(const std::string& text) { ToastText(text); }
 bool EtmShortcutsMessage(void* h, uint32_t m, uintptr_t w, intptr_t l, intptr_t* r) {
     return EtmKeyboardMessage(m, w, l, r) || OnMessage(h, m, w, l, r);
 }

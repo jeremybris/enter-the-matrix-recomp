@@ -18,8 +18,9 @@ uint16_t HeldOnAnyController();  // face buttons as XINPUT_GAMEPAD_A/B/X/Y masks
 Pad Poll(int port);
 // whose button names the pad on that port has: 0 none, 1 Xbox or unknown, 2 PS3/PS4, 3 PS5, 4 Switch
 int Family(int port);
-// LOCAL (ETM): true = Poll gives the buttons as they are on the pad, without the player's own assignments (the launcher)
+// LOCAL (ETM): true = Poll gives the buttons as they are on the pad, without the player's own assignments (while a new one is chosen)
 void SetRaw(bool on);
+void Tap(uint16_t buttons, uint32_t ms);  // LOCAL (ETM): presses these on the first controller for a moment
 // LOCAL (ETM): set by the quick-save code (research/quicksave.md); null until then
 inline void (*g_quick_save)() = nullptr;
 inline void (*g_quick_load)() = nullptr;

@@ -148,6 +148,7 @@ public:
     bool Init(uint32_t width, uint32_t height) override {
         width_ = width;
         height_ = height;
+        app::g_renderer = renderer_;
         if (inner_->Init(width, height)) return true;
         if (!live_) return false;
         LOGE("Renderer: %s could not be started", app::RendererName(renderer_));
@@ -254,11 +255,7 @@ public:
         app::RecordFrame();  // LOCAL (ETM): frame time ring for the title bar's 1% low
         last_present_ = id;
         if (!live_) return;
-        if (inner_->Lost()) {
-            Recover();
-        } else if (Renderer(app::Get().renderer) != renderer_) {
-            SwapRenderer();
-        }
+        if (inner_->Lost()) Recover();  // LOCAL (ETM): another renderer in the settings is for the next start
     }
 
     void Sync(uint32_t data, uint32_t) override { ReadBack(data, false); }
@@ -306,28 +303,6 @@ public:
     }
 
 private:
-    // on the title's thread with the render thread idle: the title's own calls to inner_ (DeliverLate, WaitGpuFrame)
-    // are on this thread too
-    void SwapRenderer() {
-        app::Renderer want = Renderer(app::Get().renderer);
-        app::Renderer was = renderer_;
-        Wait(Submit(), WaitFor::Flush, nullptr);
-        LOGR("Renderer: %s to %s", app::RendererName(was), app::RendererName(want));
-        inner_.reset();
-        inner_ = CreateRenderer(want);
-        if (!inner_->Init(width_, height_)) {
-            LOGE("Renderer: %s could not be started, back to %s", app::RendererName(want), app::RendererName(was));
-            inner_.reset();
-            inner_ = CreateRenderer(was);
-            if (!inner_->Init(width_, height_)) LOGE("Renderer: %s could not be started again", app::RendererName(was));
-            want = was;
-            app::Get().renderer = was;
-            app::Save();
-        }
-        renderer_ = want;
-        Restarted();
-    }
-
     // the first renderer in order that starts, skip aside, and none an extension rules out; the settings keep it
     bool StartOther(app::Renderer skip) {
         for (app::Renderer r : {app::Renderer::D3D12, app::Renderer::D3D11, app::Renderer::Vulkan}) {
@@ -340,6 +315,7 @@ private:
             }
             LOGR("Renderer: %s in place of %s", app::RendererName(r), app::RendererName(skip));
             renderer_ = r;
+            app::g_renderer = r;
             app::Get().renderer = r;
             app::Save();
             return true;

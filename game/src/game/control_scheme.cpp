@@ -1,4 +1,4 @@
-// LOCAL (ETM): three controller schemes, setting control_scheme, launcher Controls > "Control scheme".
+// LOCAL (ETM): three controller schemes, setting control_scheme, Recomp > Controls > "Control scheme".
 //   0 Original   the console's controls: nothing here or in camera.cpp touches the pad
 //   1 Modern 1   ported from jeremybris/enter-the-matrix-recomp ("Modern Controls"):
 //                  right trigger fires, left bumper is what the right trigger was (hold to strafe and target),
@@ -94,8 +94,8 @@ bool EtmFreeCameraOn() { return EtmControlScheme() == 2 && etm_free_camera; }
 void EtmSchemePad(int port, input::Pad& p) {
     if (port < 0 || port > 3) return;
     static bool look[4] = {};
-    // the launcher reads pads before the game is in memory, and takes the pad while it is open over the game
-    if (EtmControlScheme() != 1 || !etm_game_loaded || app::LauncherOverGame()) {
+    // not before the game is in memory, nor while the player chooses a new button (app/launcher.cpp)
+    if (EtmControlScheme() != 1 || !etm_game_loaded || app::launcher::Listening()) {
         g_strafe[port].store(0, std::memory_order_relaxed);
         look[port] = false;
         return;

@@ -225,7 +225,7 @@ void Run(HWND hwnd) {
 
         wchar_t text[64];
         std::wstring title = base + L" [";
-        for (const char* p = RendererName(gpu::Renderer(Get().renderer)); *p; p++) title += wchar_t(*p);
+        for (const char* p = RendererName(g_renderer); *p; p++) title += wchar_t(*p);
         if (live.shown > fps * 1.2) swprintf(text, 64, L"] | FPS %.0f (shown %.0f) | CPU %.0f%%", fps, live.shown, cpu_percent);
         else swprintf(text, 64, L"] | FPS %.0f | CPU %.0f%%", fps, cpu_percent);
         title += text;

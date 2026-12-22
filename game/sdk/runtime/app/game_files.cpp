@@ -7,6 +7,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <commdlg.h>
+#pragma comment(lib, "comdlg32.lib")
 
 #include <algorithm>
 #include <cctype>
@@ -222,7 +224,7 @@ static std::string NotXbox(const fs::path& path) {
     return "That is not an Xbox disc image, or it is damaged.";
 }
 
-// one file, folder or image: is it this game? (LOCAL ETM, the launcher's game file window)
+// one file, folder or image: is it this game? (LOCAL ETM)
 GameProbe CheckGamePath(const fs::path& path) {
     GameProbe r;
     r.path = path;
@@ -280,45 +282,70 @@ GameProbe CheckGamePath(const fs::path& path) {
     return r;
 }
 
-// what the game search would find now, without asking the player anything
-GameProbe ProbeGame() {
-    std::vector<fs::path> tries;
+// LOCAL (ETM): where a copy of the game can be, best first: beside this executable (its files, then every disc image,
+// whatever its name), the one the player chose before, and the assets folder
+static std::vector<fs::path> Places() {
+    std::vector<fs::path> places;
     std::error_code ec;
-    if (fs::path c = RememberedGamePath(); !c.empty()) tries.push_back(c);
-    if (fs::path a = FindAssets(); !a.empty()) {
-        if (fs::exists(a / IMAGE_XBE, ec)) tries.push_back(a);
+    auto folder = [&](const fs::path& dir) {
+        if (fs::exists(dir / IMAGE_XBE, ec)) places.push_back(dir);
         std::vector<fs::path> isos;
-        for (auto& e : fs::directory_iterator(a, ec)) {
-            std::wstring ext = e.path().extension().wstring();
-            std::transform(ext.begin(), ext.end(), ext.begin(), [](wchar_t ch) { return wchar_t(std::towlower(ch)); });
-            if (ext == L".iso") isos.push_back(e.path());
-        }
+        for (auto& e : fs::directory_iterator(dir, ec))
+            if (LowerExtension(e.path()) == L".iso" && e.is_regular_file(ec)) isos.push_back(e.path());
         std::sort(isos.begin(), isos.end());
-        tries.insert(tries.end(), isos.begin(), isos.end());
-    }
+        places.insert(places.end(), isos.begin(), isos.end());
+    };
+    folder(ExeDir());
+    if (fs::path chosen = RememberedGamePath(); !chosen.empty()) places.push_back(chosen);
+    if (fs::path assets = FindAssets(); !assets.empty()) folder(assets);
+    return places;
+}
+
+// what the game search would find now, without asking the player anything: this executable's release before the other
+GameProbe ProbeGame() {
+    const std::vector<fs::path> tries = Places();
     GameProbe other;
     for (const fs::path& t : tries) {
         GameProbe r = CheckGamePath(t);
-        if (r.state == 1 || r.state == 3) return r;
-        if (r.state == 2 && other.state == 0) other = r;
+        if (r.state == 1) return r;
+        if (other.state != 3 && r.state > other.state) other = r;
+        else if (!other.state && other.detail.empty()) other = r;
     }
-    if (other.state) return other;
-    GameProbe none;
-    none.detail = "Press Load game file to choose your disc image (.iso).";
-    return none;
+    return other;
+}
+
+static std::wstring Wide(const std::string& s) {
+    std::wstring w(size_t(MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), nullptr, 0)), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.data(), int(s.size()), w.data(), int(w.size()));
+    return w;
+}
+
+bool AskForGame(GameProbe& found) {
+    for (;;) {
+        std::wstring text;
+        if (!found.name.empty()) text = Wide(found.name) + L": " + Wide(found.detail) + L"\n\n";
+        else text = L"The game was not found.\n\n";
+        LOGR("Game: not found (%s)", found.detail.empty() ? "no disc image" : found.detail.c_str());
+        text += std::wstring(kGame.missing) + L"\n\nPress OK to choose your disc image now.";
+        if (MessageBoxW(nullptr, text.c_str(), kGame.short_title, MB_ICONINFORMATION | MB_OKCANCEL | MB_SETFOREGROUND) != IDOK) return false;
+        wchar_t file[MAX_PATH * 2] = {};
+        OPENFILENAMEW ofn{sizeof(ofn)};
+        ofn.lpstrFilter = L"Xbox disc image (*.iso)\0*.iso\0Extracted game (default.xbe)\0default.xbe\0";
+        ofn.lpstrFile = file;
+        ofn.nMaxFile = MAX_PATH * 2;
+        ofn.lpstrTitle = L"Choose Enter the Matrix (Xbox, USA)";
+        ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER;
+        if (!GetOpenFileNameW(&ofn)) return false;
+        found = CheckGamePath(file);
+        if (found.state == 1 || found.state == 3) {
+            RememberGamePath(found.path);
+            return true;
+        }
+    }
 }
 
 bool FindGame(GameFiles& game) {
-    fs::path assets = FindAssets();
-    std::vector<fs::path> isos;
-    std::error_code ec;
-    if (!assets.empty())
-        for (auto& e : fs::directory_iterator(assets, ec)) {
-            std::wstring ext = e.path().extension().wstring();
-            std::transform(ext.begin(), ext.end(), ext.begin(), [](wchar_t c) { return wchar_t(std::towlower(c)); });
-            if (ext == L".iso" && e.is_regular_file(ec)) isos.push_back(e.path());
-        }
-    std::sort(isos.begin(), isos.end());
+    const fs::path assets = FindAssets();
 
     // the first copy with this xbe wins, the extracted files before any image; another release is kept to offer
     GameFiles other;
@@ -343,20 +370,12 @@ bool FindGame(GameFiles& game) {
     };
 
     std::vector<uint8_t> xbe;
-    // LOCAL (ETM): the file the player chose in the launcher (game_path.txt beside the exe): an image, or the folder or
-    // default.xbe of an extracted copy. It goes first.
-    const fs::path chosen = RememberedGamePath();
-    if (!chosen.empty()) {
-        std::wstring ext = chosen.extension().wstring();
-        std::transform(ext.begin(), ext.end(), ext.begin(), [](wchar_t c) { return wchar_t(std::towlower(c)); });
-        if (ext == L".iso") isos.insert(isos.begin(), chosen);
-        else {
-            const fs::path dir = fs::is_directory(chosen, ec) ? chosen : chosen.parent_path();
+    for (const fs::path& iso : Places()) {
+        if (IsGameFolder(iso)) {
+            const fs::path dir = GameFolderOf(iso);
             if (ReadHostFile(dir / IMAGE_XBE, xbe) && consider(dir, std::move(xbe), nullptr, dir)) return true;
+            continue;
         }
-    }
-    if (!assets.empty() && ReadHostFile(assets / IMAGE_XBE, xbe) && consider(assets, std::move(xbe), nullptr, assets)) return true;
-    for (const fs::path& iso : isos) {
         auto disc = std::make_unique<kernel::Disc>();
         std::string error;
         if (!disc->Open(iso, error)) {

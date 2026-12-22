@@ -1,6 +1,6 @@
 // LOCAL (ETM) 2026-12-18: the PlayStation 2 layout on foot, as the user's picture of the PS2 "Fighting A" screen shows it:
 // L1 Focus, L2 / R2 strafe left / right, R1 fire, hold Triangle = secondary weapon. The rest is the same on both consoles.
-// Setting ps2_controls, launcher Game > "PlayStation 2 controls". Driving and the ship keep their own buttons.
+// Setting ps2_controls, Recomp > Game > "PlayStation 2 controls". Driving and the ship keep their own buttons.
 // How: key table 0x397FE0 (physical input -> slot, written by 0x2093E0). Inputs: 10 LT, 11 white (L1), 12 left stick click,
 // 13 black (R1), 14 RT. Slots (0x193190): 10 Focus, 11 / 14 strafe (Config C), 13 fire, 15 secondary weapon.
 // Nothing is free for "hold Triangle", so the left stick click carries it; the real stick click does nothing on foot.
@@ -46,7 +46,7 @@ void SetKeys() {
 }  // namespace
 
 bool EtmPs2On() {
-    if (!etm_ps2_controls || !etm_game_loaded) return false;  // the launcher reads pads before the game is in memory
+    if (!etm_ps2_controls || !etm_game_loaded) return false;  // not before the game is in memory
     const uint32_t level = kernel::R32(0x376FD0);
     return level && kernel::R32(level + 0xF8) == 0;
 }

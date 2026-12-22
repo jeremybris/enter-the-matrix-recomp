@@ -2,7 +2,7 @@
 #pragma once
 #include <cstdint>
 
-extern bool etm_game_loaded;  // the guest's memory can be read (set in game_info.cpp); the launcher polls pads before that
+extern bool etm_game_loaded;  // the guest's memory can be read (set in game_info.cpp); pads can be polled before that
 
 bool EtmKeyboardLast();                      // the keyboard or mouse was used after the controller
 void EtmMouseLook(float& right, float& up);  // degrees the mouse moved since the last call; for the camera's tick only

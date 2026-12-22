@@ -1,24 +1,19 @@
-// LOCAL (ETM): four things ported from jeremybris/enter-the-matrix-recomp's Recomp menu.
+// LOCAL (ETM): three things ported from jeremybris/enter-the-matrix-recomp's Recomp menu.
 //
 // 1. Gunshot rumble (setting shot_rumble). The player's actor is at [0x386808], its weapon at [actor + 0x3E8], the
 //    rounds in the weapon at [weapon + 0x60] (the number the HUD shows top right). Once a frame: when the same weapon
 //    of the same actor has 1 to 5 rounds fewer than the frame before, a short pulse on both motors. It reads the game
 //    only, so it works the same in every control scheme, and with the keyboard when a pad is on.
 //
-// 2. Game frame rate (setting game_fps). The game's limiter 0x1FACB0 waits [0x33D734] vertical blanks since the one
-//    counted in [0x3874C0] and steps the world by the rate in [0x376430] (float). With a rate chosen, the wait is done
+// 2. Frame rate (setting fps_cap, one for the game and for what is shown). The game's limiter 0x1FACB0 waits [0x33D734] vertical blanks since the one
+//    counted in [0x3874C0] and steps the world by the rate in [0x376430] (float). At 60 that limiter is left alone, it
+//    is the console's own rate. At any other the wait is done
 //    here on the host's clock instead, the limiter is told its wait is served, and the rate each frame really had is
 //    written to [0x376430], so the world keeps its speed. The front end asks for two blanks a frame and is written for
-//    that pace, so it keeps it. This is the game's own rate; the Display page's frame rate cap and VSync limit what is
-//    shown and still apply on top.
+//    that pace, so it keeps it. The same rate also limits the frames shown (EtmPace, d3d8.cpp). That is needed: with this wait
+//    alone and VSync on, 120 and up fell to about half (measured on a 143 Hz screen).
 //
-// 3. A "Recomp" row at the end of the game's own Options screen, which opens the launcher over the game, as F1 does.
-//    The Options builder calls List::Select (0x148A00, thiscall, ret 4) from 0x157B9A once its four rows are in; the
-//    row is added there with List::AddElement (0x148ED0: thiscall (const {cfg, text}* init, int parent), ret 8, UTF-16
-//    text, copied). The front end ([0x37C820]) puts the accepted row in [fe + 0xC90] while [fe + 0x20] == 8 (Options)
-//    and [fe + 0x24] == 1; a 4 there is ours and is taken once.
-//
-// 4. HDR highlights (settings hdr_highlights, hdr_paper_white, hdr_peak): read by the Vulkan renderer's HDR10 pass.
+// 3. HDR highlights (settings hdr_highlights, hdr_paper_white, hdr_peak): read by the Vulkan renderer's HDR10 pass.
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -32,11 +27,9 @@
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
 
-X86_EXTERN_FUNC(__imp__sub_00148A00);
+void EtmRecompMenuTick();  // recomp_menu.cpp
 
 bool etm_shot_rumble = true;
-uint32_t etm_game_fps = 0;         // 0 the game's own limiter, 30 / 60 / 120, 999 no limit
-bool etm_recomp_row = true;
 bool etm_hdr_highlights = false;   // sdk/runtime/gpu/vulkan.cpp
 uint32_t etm_hdr_paper_white = 0;  // nits, 0 = Windows' SDR brightness
 uint32_t etm_hdr_peak = 1000;      // nits
@@ -44,13 +37,6 @@ uint32_t etm_hdr_peak = 1000;      // nits
 namespace {
 constexpr uint32_t kPlayerActor = 0x386808, kActorWeapon = 0x3E8, kWeaponRounds = 0x60;
 constexpr uint32_t kInterval = 0x33D734, kNominal = 0x376430, kBlanks = 0x38730C, kLast = 0x3874C0;
-constexpr uint32_t kFrontEnd = 0x37C820, kOptionsReturn = 0x157B9F, kAddElement = 0x148ED0;
-// the first USA release has one front end screen less before Options, and the front end's later fields 4 lower
-#ifdef ETM_REV0
-constexpr uint32_t kOptionsScreen = 7, kOptionsPick = 0xC8C;
-#else
-constexpr uint32_t kOptionsScreen = 8, kOptionsPick = 0xC90;
-#endif
 constexpr uint32_t kNoLimit = 999;
 
 bool Pointer(uint32_t p) { return p >= 0x10000 && p < 0x03FFF000 && !(p & 3); }
@@ -83,9 +69,13 @@ void ShotRumble() {
     last_rounds = rounds;
 }
 
+// The rate to hold the game to: 0 the game's own limiter (60), kNoLimit none
 uint32_t GameFps() {
     static const char* env = std::getenv("ETM_GAME_FPS");
-    return env && *env ? uint32_t(std::atoi(env)) : etm_game_fps;
+    if (env && *env) return uint32_t(std::atoi(env));
+    const uint32_t cap = app::FrameRateLimit();
+    if (!cap) return app::Get().fps_cap ? 0 : kNoLimit;  // the screen's rate, not known: the game's own
+    return cap >= 59 && cap <= 61 ? 0 : cap;
 }
 
 // ETM_SPEED_PROBE=1: once a second, the frames and the world's steps ([[0x3746E0] + 0x1658]); the steps should be 60
@@ -157,53 +147,22 @@ bool GameFrameRate() {
     kernel::W32(kLast, kernel::R32(kBlanks) - interval);
     return true;
 }
-
-void RecompRow() {
-    const uint32_t fe = kernel::R32(kFrontEnd);
-    if (Field(fe, 0x20) != kOptionsScreen || Field(fe, 0x24) != 1 || Field(fe, kOptionsPick) != 4) return;
-    kernel::W32(fe + kOptionsPick, 5);
-    LOGR("etm: Options > Recomp: launcher");
-    app::OpenLauncherOverGame();
-}
 }  // namespace
 
 // Once a frame on the game's thread, from the limiter's hook (hooks.cpp). True: the limiter's wait is already served.
 bool EtmFrameTick() {
     ShotRumble();
-    RecompRow();
+    EtmRecompMenuTick();
     return GameFrameRate();
-}
-
-X86_FUNC(sub_00148A00) {
-    if (etm_recomp_row && kernel::R32(ctx.esp) == kOptionsReturn) {
-        static const char16_t kLabel[] = u"Recomp";
-        const uint32_t list = ctx.ecx, esp = ctx.esp;
-        ctx.esp -= 32;
-        const uint32_t text = ctx.esp;
-        for (uint32_t i = 0; i < sizeof(kLabel) / 2; i++) kernel::W16(text + i * 2, kLabel[i]);
-        ctx.esp -= 8;
-        const uint32_t init = ctx.esp;
-        kernel::W32(init, 0);
-        kernel::W32(init + 4, text);
-        ctx.ecx = list;
-        kernel::CallGuest(ctx, kAddElement, {init, 0xFFFFFFFFu});
-        ctx.esp = esp;
-        ctx.ecx = list;
-    }
-    __imp__sub_00148A00(ctx, base);
 }
 
 namespace {
 using namespace app::launcher;
-std::string Fps(uint32_t v) { return v == 0 ? "Original" : v >= kNoLimit ? "Unlimited" : std::to_string(v); }
 std::string Paper(uint32_t v) { return v ? std::to_string(v) + " nits" : "As Windows"; }
 std::string Nits(uint32_t v) { return std::to_string(v) + " nits"; }
 
 RegisterRow r_shot("Controls", Toggle("Gunshot rumble", &etm_shot_rumble,
                                       "A short pulse each time you fire, in every control scheme. Rumble strength applies."));
-RegisterRow r_fps("Display", Steps("Game frame rate", &etm_game_fps, {0, 30, 60, 120, kNoLimit}, Fps,
-                                   "How fast the game itself runs during play. Original keeps the game's own limiter. The "
-                                   "frame rate cap and VSync above still limit what is shown: raise them too."));
 RegisterRow r_hdr("Display", Toggle("HDR highlights", &etm_hdr_highlights,
                                     "With Windows HDR on and the Vulkan renderer: the brightest parts of the picture are "
                                     "stretched up to the peak brightness. Off: shown as Windows shows SDR."));
@@ -212,13 +171,10 @@ RegisterRow r_paper("Display", Steps("HDR paper white", &etm_hdr_paper_white,
                                      "How bright the game's white is with HDR highlights on. As Windows: its SDR brightness."));
 RegisterRow r_peak("Display", Steps("HDR peak brightness", &etm_hdr_peak, Range(400, 2000, 100), Nits,
                                     "How bright highlights get with HDR highlights on. Set it to your screen's peak."));
-RegisterRow r_row("Game", Toggle("Recomp row in Options", &etm_recomp_row,
-                                 "Adds \"Recomp\" to the game's own Options screen. It opens these settings, as F1 does."));
 struct Defaults {
     Defaults() {
         AddResetter([] {
-            etm_shot_rumble = etm_recomp_row = true;
-            etm_game_fps = 0;
+            etm_shot_rumble = true;
             etm_hdr_highlights = false;
             etm_hdr_paper_white = 0;
             etm_hdr_peak = 1000;

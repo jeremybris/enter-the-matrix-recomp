@@ -85,7 +85,7 @@ X86_FUNC(sub_0020D390) {
     kernel::W32(0x339BE0, uint32_t(idx));
 }
 
-// launcher row (Language page)
+// its row (Recomp > Language)
 static app::launcher::RegisterRow etm_language_row(
     "Language", app::launcher::Choice("Text language", &etm_language,
         {"Auto (Windows)", "English", "French", "Spanish", "German", "Italian", "Japanese", "Korean",

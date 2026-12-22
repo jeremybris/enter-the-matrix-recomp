@@ -11,8 +11,8 @@ extern uint32_t etm_pad_bind[16], etm_key_bind[16];  // LOCAL (ETM): sdk/runtime
 extern bool etm_free_camera, etm_free_movement, etm_invert_look_y, etm_invert_look_x;
 extern uint32_t etm_camera_sensitivity;
 // LOCAL (ETM): src/game/control_scheme.cpp and recomp_extras.cpp
-extern uint32_t etm_control_scheme, etm_game_fps, etm_hdr_paper_white, etm_hdr_peak;
-extern bool etm_shot_rumble, etm_recomp_row, etm_hdr_highlights;
+extern uint32_t etm_control_scheme, etm_hdr_paper_white, etm_hdr_peak;
+extern bool etm_shot_rumble, etm_hdr_highlights;
 // sdk/runtime/core/input.cpp
 extern bool etm_pad_adaptive, etm_pad_health_light, etm_pad_follow;  // LOCAL (ETM): last two
 extern uint32_t etm_pad_paddles, etm_pad_rumble, etm_pad_deadzone_left, etm_pad_deadzone_right;  // LOCAL (ETM): pad_rumble
@@ -125,7 +125,7 @@ static void ApplyBugFixes() {
         if (!std::getenv(name)) _putenv_s(name, "0");
 }
 
-// the settings the game has, and the player's own buttons and keys (launcher, Controls)
+// the settings the game has, and the player's own buttons and keys (Recomp, Gamepad and Keyboard)
 static std::vector<app::Option> EtmOptions() {
     std::vector<app::Option> o = {{"free_camera", &etm_free_camera, nullptr},
                 {"free_movement", &etm_free_movement, nullptr},
@@ -163,9 +163,7 @@ static std::vector<app::Option> EtmOptions() {
                 {"aim_assist", nullptr, &etm_aim_assist},
                 {"reticle_style", nullptr, &etm_reticle_style},
                 {"control_scheme", nullptr, &etm_control_scheme},  // LOCAL (ETM): control_scheme.cpp
-                {"shot_rumble", &etm_shot_rumble, nullptr},  // LOCAL (ETM): recomp_extras.cpp, these six
-                {"game_fps", nullptr, &etm_game_fps},
-                {"recomp_row", &etm_recomp_row, nullptr},
+                {"shot_rumble", &etm_shot_rumble, nullptr},  // LOCAL (ETM): recomp_extras.cpp, these four
                 {"hdr_highlights", &etm_hdr_highlights, nullptr},
                 {"hdr_paper_white", nullptr, &etm_hdr_paper_white},
                 {"hdr_peak", nullptr, &etm_hdr_peak}};
@@ -196,7 +194,7 @@ const app::GameInfo app::kGame = {
     .log = "etm",
     .settings = "settings.toml",
     .splash = L"splash",
-    .missing = L"Put the game in the assets folder: its disc image (.iso), or default.xbe with its folders beside it.",
+    .missing = L"Put your disc image of Enter the Matrix (Xbox, USA) in the same folder as EnterTheMatrix.exe. Its name can be anything that ends in .iso.",
 #ifdef ETM_REV0
     .images = {{"default.xbe", "EnterTheMatrixRev0"}},
 #else

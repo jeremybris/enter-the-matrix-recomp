@@ -1,6 +1,6 @@
 #pragma once
-// LOCAL (ETM): what the launcher's Load the game file window does: look at the chosen file, compare every file on it with
-// the fingerprints of the right disc, then build the game code. On its own thread; the launcher draws Get()'s snapshot.
+// LOCAL (ETM): what --prepare does: look at the chosen file, compare every file on it with the fingerprints of the right
+// disc, then build the game code. On its own thread, with its progress in Get()'s snapshot.
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>

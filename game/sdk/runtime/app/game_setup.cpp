@@ -173,7 +173,7 @@ bool Code(const fs::path& path) {
 bool Run(const fs::path& path, bool integrity, bool remember) {
     Set(&Snapshot::file, Mark::Running, "Looking at " + PathText(path.filename()) + "...");
     const GameProbe probe = CheckGamePath(path);
-    // LOCAL (ETM): the other USA release is remembered for the other executable, which the launcher then starts
+    // LOCAL (ETM): the other USA release is remembered for the other executable, which is then started
     if (probe.state == 3) {
         Set(&Snapshot::file, RememberGamePath(path) ? Mark::Done : Mark::Failed, probe.detail, 1);
         return false;

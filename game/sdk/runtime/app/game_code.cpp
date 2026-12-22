@@ -79,9 +79,6 @@ struct Progress {
 Progress g_progress;
 std::wstring g_failure;  // the step that failed, written by the build thread before it ends
 HWND g_window = nullptr;
-bool g_start = false;  // the player picked Start once the game was ready
-bool g_delete_compiler = false;  // ticked on the ready page
-uint64_t g_compiler_bytes = 0;
 constexpr UINT kBuildDone = WM_APP + 1;
 
 int64_t NowMs() {
@@ -462,7 +459,7 @@ std::wstring StageText() {
         case Stage::Linking:
             return L"Linking the game's code";
         default:
-            return L"Start the game now?";
+            return L"Starting the game";
     }
 }
 
@@ -500,15 +497,12 @@ void FillBox(HDC dc, const RECT& box, COLORREF color) {
     DeleteObject(brush);
 }
 
-// top to bottom: a heading, the stage, the bar, then the percentage and time left, or the buttons once ready
+// top to bottom: a heading, the stage, the bar, then the percentage and time left
 struct Layout {
     RECT heading;
     RECT stage;
     RECT bar;
     RECT bottom;
-    RECT start;
-    RECT exit;
-    RECT delete_toggle;
 };
 
 Layout Arrange(const RECT& client, int unit) {
@@ -518,45 +512,19 @@ Layout Arrange(const RECT& client, int unit) {
     OffsetRect(&l.stage, 0, unit * 2);
     l.bar = {l.stage.left, l.stage.bottom + unit / 2, l.stage.right, l.stage.bottom + unit / 2 + unit};
     l.bottom = {l.bar.left, l.bar.bottom + unit / 2, l.bar.right, l.bar.bottom + unit / 2 + unit * 2};
-    l.exit = {l.bottom.right - unit * 8, l.bottom.top, l.bottom.right, l.bottom.bottom};
-    l.start = {l.exit.left - unit * 9, l.bottom.top, l.exit.left - unit, l.bottom.bottom};
-    l.delete_toggle = {l.bottom.left, l.bottom.top, l.start.left - unit, l.bottom.bottom};
     return l;
-}
-
-// the ready page's buttons, with the controller button that presses each
-void PaintChoices(HDC dc, const Layout& l, int unit) {
-    FillBox(dc, l.start, kBarFull);
-    DrawLine(dc, l.start, L"Start (A)", kBackground, DT_CENTER);
-    FillBox(dc, l.exit, kBarEmpty);
-    DrawLine(dc, l.exit, L"Exit (B)", kText, DT_CENTER);
-    int middle = (l.delete_toggle.top + l.delete_toggle.bottom) / 2;
-    RECT box{l.delete_toggle.left, middle - unit / 2, l.delete_toggle.left + unit, middle + unit / 2};
-    FillBox(dc, box, kBarEmpty);
-    if (g_delete_compiler) InflateRect(&box, -unit / 4, -unit / 4);
-    if (g_delete_compiler) FillBox(dc, box, kBarFull);
-    RECT label = l.delete_toggle;
-    label.left += unit * 3 / 2;
-    std::wstring megabytes = std::to_wstring(g_compiler_bytes >> 20);
-    DrawLine(dc, label, L"Delete the compiler files, " + megabytes + L" MB (X)", kText, DT_LEFT);
 }
 
 void Paint(HDC dc, const RECT& client, int unit) {
     Layout l = Arrange(client, unit);
-    bool ready = g_progress.stage == Stage::Ready;
     FillBox(dc, client, kBackground);
     SetBkMode(dc, TRANSPARENT);
-    const wchar_t* heading = ready ? L"The game is ready." : L"Preparing the game for this PC. This only happens once.";
-    DrawLine(dc, l.heading, heading, kText, DT_LEFT);
+    DrawLine(dc, l.heading, L"Preparing the game for this PC. This only happens once.", kText, DT_LEFT);
     DrawLine(dc, l.stage, StageText(), kDim, DT_LEFT);
     FillBox(dc, l.bar, kBarEmpty);
     RECT filled = l.bar;
     filled.right = l.bar.left + LONG(float(l.bar.right - l.bar.left) * Fraction());
     FillBox(dc, filled, kBarFull);
-    if (ready) {
-        PaintChoices(dc, l, unit);
-        return;
-    }
     DrawLine(dc, l.bottom, std::to_wstring(int(Fraction() * 100.0f)) + L"%", kDim, DT_LEFT);
     DrawLine(dc, l.bottom, TimeLeftText(), kDim, DT_RIGHT);
 }
@@ -582,56 +550,12 @@ void PaintWindow(HWND hwnd) {
     EndPaint(hwnd, &ps);
 }
 
-// what the compiler folder holds, shown beside the delete box
-uint64_t CompilerBytes() {
-    uint64_t bytes = 0;
-    std::error_code ec;
-    for (auto& e : fs::recursive_directory_iterator(CompilerDir(), ec))
-        if (e.is_regular_file(ec)) bytes += e.file_size(ec);
-    return bytes;
-}
-
-// the game runs from the DLLs alone; a later release brings the compiler again
-void DeleteCompiler() {
-    std::error_code ec;
-    fs::remove_all(CompilerDir(), ec);
-    if (ec) LOGE("Game code: deleting the compiler folder failed: %s", ec.message().c_str());
-    else LOGR("Game code: compiler folder deleted");
-}
-
-void CloseWindowWith(HWND hwnd, bool start) {
-    g_start = start;
-    if (g_progress.stage == Stage::Ready && g_delete_compiler) DeleteCompiler();
+void CloseProgress(HWND hwnd) {
     DeleteObject(reinterpret_cast<HFONT>(GetWindowLongPtrW(hwnd, GWLP_USERDATA)));
     DestroyWindow(hwnd);
 }
 
-// once ready: Start or Enter starts the game, Exit, Escape or the close button leaves, Space ticks the delete box
-void OnClick(HWND hwnd, LPARAM lp) {
-    if (g_progress.stage != Stage::Ready) return;
-    RECT client;
-    GetClientRect(hwnd, &client);
-    Layout l = Arrange(client, Unit(hwnd));
-    POINT at{short(LOWORD(lp)), short(HIWORD(lp))};
-    if (PtInRect(&l.start, at)) CloseWindowWith(hwnd, true);
-    else if (PtInRect(&l.exit, at)) CloseWindowWith(hwnd, false);
-    else if (PtInRect(&l.delete_toggle, at)) g_delete_compiler = !g_delete_compiler;
-}
-
-// a controller's A starts, B leaves and X ticks the delete box, once ready; on the press, not the hold
-void PollController(HWND hwnd) {
-    static uint16_t held = 0;
-    uint16_t now = input::HeldOnAnyController();
-    uint16_t pressed = now & ~held;
-    held = now;
-    if (g_progress.stage != Stage::Ready) return;
-    if (pressed & XINPUT_GAMEPAD_X) g_delete_compiler = !g_delete_compiler;
-    if (pressed & XINPUT_GAMEPAD_A) CloseWindowWith(hwnd, true);
-    else if (pressed & XINPUT_GAMEPAD_B) CloseWindowWith(hwnd, false);
-}
-
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    bool ready = g_progress.stage == Stage::Ready;
     switch (msg) {
         case WM_PAINT:
             PaintWindow(hwnd);
@@ -640,32 +564,14 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 1;
         case WM_TIMER:
             InvalidateRect(hwnd, nullptr, FALSE);
-            PollController(hwnd);
-            return 0;
-        case WM_LBUTTONUP:
-            OnClick(hwnd, lp);
-            return 0;
-        case WM_KEYDOWN:
-            if (ready && wp == VK_SPACE) g_delete_compiler = !g_delete_compiler;
-            if (ready && (wp == VK_RETURN || wp == VK_ESCAPE)) CloseWindowWith(hwnd, wp == VK_RETURN);
-            InvalidateRect(hwnd, nullptr, FALSE);
             return 0;
         case WM_CLOSE: {
-            if (ready) {
-                CloseWindowWith(hwnd, false);
-                return 0;
-            }
             const wchar_t* question = L"Stop preparing the game? What is done so far is kept, and the next start carries on.";
             if (MessageBoxW(hwnd, question, kGame.title, MB_YESNO | MB_ICONQUESTION) == IDYES) g_progress.cancel = true;
             return 0;
         }
-        case kBuildDone:
-            if (!wp) {
-                CloseWindowWith(hwnd, false);  // failed or stopped; ready stays up for the player's pick
-                return 0;
-            }
-            g_compiler_bytes = CompilerBytes();
-            FlashWindow(hwnd, TRUE);
+        case kBuildDone:  // ready, failed or stopped
+            CloseProgress(hwnd);
             return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
@@ -694,7 +600,7 @@ HWND OpenWindow() {
     NONCLIENTMETRICSW metrics{sizeof(metrics)};
     SystemParametersInfoForDpi(SPI_GETNONCLIENTMETRICS, sizeof(metrics), &metrics, 0, dpi);
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, LONG_PTR(CreateFontIndirectW(&metrics.lfMessageFont)));
-    SetTimer(hwnd, 1, 50, nullptr);  // the controller is read with each repaint
+    SetTimer(hwnd, 1, 50, nullptr);
     if (Background()) SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);  // LOCAL (ETM)
     ShowWindow(hwnd, Background() ? SW_SHOWNOACTIVATE : SW_SHOW);
     return hwnd;
@@ -724,14 +630,13 @@ void ShowFailure() {
     MessageBoxW(nullptr, text.c_str(), kGame.title, MB_ICONERROR);
 }
 
-// the build on its own thread, the window on this one; false when it failed, the player stopped it, or chose Exit
+// the build on its own thread, the window on this one; false when it failed or the player stopped it
 bool BuildWithWindow(std::vector<Target>& targets) {
     if (std::wstring blocker = Blocker(targets); !blocker.empty()) {
         MessageBoxW(nullptr, blocker.c_str(), kGame.title, MB_ICONERROR);
         return false;
     }
     SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);  // no sleep while it works
-    input::Init();
     g_window = OpenWindow();
     bool ok = false;
     std::thread worker([&] {
@@ -747,7 +652,7 @@ bool BuildWithWindow(std::vector<Target>& targets) {
     worker.join();
     SetThreadExecutionState(ES_CONTINUOUS);
     if (!ok && !g_progress.cancel) ShowFailure();
-    return ok && g_start;
+    return ok;
 }
 
 std::string Utf8(const std::wstring& w) {
@@ -774,7 +679,7 @@ private:
 
 }  // namespace
 
-// LOCAL (ETM): the launcher's game file window shows the build itself
+// LOCAL (ETM): --prepare shows the build itself
 bool GameCodeCurrent(const GameFiles& game) {
     std::vector<Image> images = Images();
     return StaleTargets(game, images).empty();

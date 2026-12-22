@@ -105,7 +105,7 @@ bool Script(Held& h) {
     return true;
 }
 
-// LOCAL (ETM): the player's own keys (launcher, Controls): the slots that can change, in the order of etm_key_bind
+// LOCAL (ETM): the player's own keys (Recomp, Keyboard): the slots that can change, in the order of etm_key_bind
 int VkOf(int slot) {
     static constexpr int kSlots[16] = {W, A, S, D, kShift, kCtrl, kSpace, Q, E, F, G, V, kLmb, kRmb, kMmb, kTab};
     for (int i = 0; i < 16; i++)
@@ -256,6 +256,7 @@ void Grab(HWND window, bool on) {
 
 }  // namespace
 
+bool EtmPlaying() { return Where().playing; }  // the player has control
 bool EtmKeyboardLast() { return etm_keyboard && g_last.load(std::memory_order_relaxed); }
 
 void EtmMouseLook(float& right, float& up) {

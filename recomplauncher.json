@@ -182,22 +182,10 @@
     },
     {
       "id": "fps_cap",
-      "label": "Frame rate cap",
-      "help": "The game's logic runs at 60. Monitor refresh matches your screen.",
+      "label": "Frame rate",
+      "help": "How fast the game runs during play. 60 is the console's own. With VSync on, rates above your screen's refresh rate are held to it.",
       "group": "Display",
       "choices": [
-        {
-          "label": "Unlimited",
-          "set": {
-            "fps_cap": "0"
-          }
-        },
-        {
-          "label": "Monitor refresh",
-          "set": {
-            "fps_cap": "1"
-          }
-        },
         {
           "label": "30 fps",
           "set": {
@@ -205,9 +193,15 @@
           }
         },
         {
-          "label": "60 fps",
+          "label": "60 fps (original)",
           "set": {
             "fps_cap": "60"
+          }
+        },
+        {
+          "label": "90 fps",
+          "set": {
+            "fps_cap": "90"
           }
         },
         {
@@ -223,9 +217,27 @@
           }
         },
         {
+          "label": "165 fps",
+          "set": {
+            "fps_cap": "165"
+          }
+        },
+        {
           "label": "240 fps",
           "set": {
             "fps_cap": "240"
+          }
+        },
+        {
+          "label": "Monitor refresh",
+          "set": {
+            "fps_cap": "1"
+          }
+        },
+        {
+          "label": "Unlimited",
+          "set": {
+            "fps_cap": "0"
           }
         }
       ],
@@ -305,48 +317,6 @@
       "when": {
         "ultrawide": "true"
       }
-    },
-    {
-      "id": "game_fps",
-      "label": "Game frame rate",
-      "help": "How fast the game itself runs during play. Original keeps the game's own limiter. The frame rate cap and VSync still limit what is shown: raise them too.",
-      "group": "Display",
-      "choices": [
-        {
-          "label": "Original",
-          "set": {
-            "game_fps": "0"
-          }
-        },
-        {
-          "label": "30 fps",
-          "set": {
-            "game_fps": "30"
-          }
-        },
-        {
-          "label": "60 fps",
-          "set": {
-            "game_fps": "60"
-          }
-        },
-        {
-          "label": "120 fps",
-          "set": {
-            "game_fps": "120"
-          }
-        },
-        {
-          "label": "Unlimited",
-          "set": {
-            "game_fps": "999"
-          }
-        }
-      ],
-      "defaults": {
-        "game_fps": "0"
-      },
-      "advanced": true
     },
     {
       "id": "hdr_highlights",
@@ -773,30 +743,6 @@
       ],
       "defaults": {
         "skip_intro": "true"
-      },
-      "advanced": true
-    },
-    {
-      "id": "recomp_row",
-      "label": "Recomp row in Options",
-      "help": "Adds \"Recomp\" to the game's own Options screen. It opens the port's settings, as F1 does.",
-      "group": "Tuning",
-      "choices": [
-        {
-          "label": "Off",
-          "set": {
-            "recomp_row": "false"
-          }
-        },
-        {
-          "label": "On",
-          "set": {
-            "recomp_row": "true"
-          }
-        }
-      ],
-      "defaults": {
-        "recomp_row": "true"
       },
       "advanced": true
     }

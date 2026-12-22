@@ -13,6 +13,7 @@
 #include <chrono>
 #include <csignal>
 #include <cwchar>
+#include <filesystem>
 #include <thread>
 
 #include <imgui.h>
@@ -20,6 +21,7 @@
 
 #include "app/app.h"
 #include "app/game_setup.h"
+#include "app/launcher_api.h"
 #include "core/input.h"
 #include "core/log.h"
 #include "gpu/backend.h"
@@ -147,10 +149,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 Save();
                 LOGR("Motion blur %s", Get().motion_blur ? "on" : "off");
             }
-            // LOCAL (ETM): shortcuts. F1 help (logged), F5 quick save, F9 quick load (hooks, set by the quick-save code),
+            // LOCAL (ETM): shortcuts. F1 (logged), F5 quick save, F9 quick load (hooks, set by the quick-save code),
             // F11 fullscreen/windowed
             if (wp == VK_F1 && !(lp & (1 << 30)))
-                LOGR("Keys: F1 help, F2 motion blur, F3 frame generation (Ctrl+F3 thread dump), F5 quick save, F9 quick load, F11 fullscreen. Pad: "
+                LOGR("Keys: F1 settings, F2 motion blur, F3 frame generation (Ctrl+F3 thread dump), F5 quick save, F9 quick load, F11 fullscreen. Pad: "
                      "ETM_PAD_REMAP maps paddles/misc1/touchpad, ETM_PAD_ADAPTIVE=1 right-trigger click");
             if (wp == VK_F5 && !(lp & (1 << 30))) { if (input::g_quick_save) input::g_quick_save(); else LOGR("Quick save: not available yet"); }
             if (wp == VK_F9 && !(lp & (1 << 30))) { if (input::g_quick_load) input::g_quick_load(); else LOGR("Quick load: not available yet"); }
@@ -257,11 +259,20 @@ uint32_t RefreshRate() {
 
 uint32_t ScreenRefreshRate() { return RefreshRate(); }  // LOCAL (ETM)
 
+// LOCAL (ETM): the frame rate setting as a number, 0 for no limit. With VSync no more than the screen's rate can be
+// shown; frames made faster than that only queue up, and the rate then falls to about half of it.
+uint32_t FrameRateLimit() {
+    uint32_t cap = Get().fps_cap;
+    if (cap == kFpsCapRefresh) return RefreshRate();
+    if (Get().vsync && (cap == 0 || cap > 61))
+        if (const uint32_t hz = RefreshRate(); hz && (cap == 0 || cap > hz)) return hz;
+    return cap;
+}
+
 void Pace() {
     using clock = std::chrono::steady_clock;
     static clock::time_point next = clock::now();
-    uint32_t cap = Get().fps_cap;
-    if (cap == kFpsCapRefresh) cap = RefreshRate();
+    const uint32_t cap = FrameRateLimit();  // LOCAL (ETM)
     auto now = clock::now();
     if (!cap) {
         next = now;
@@ -290,15 +301,6 @@ RECT StartRect() {
 }  // namespace
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
-    // LOCAL (ETM): F1 in game starts this program again with --after-pid <the old one>: it waits for it to be gone, so
-    // the two never hold the saves and the settings together, then shows the launcher
-    const bool in_game_launcher = std::wcsstr(GetCommandLineW(), L"--in-game-launcher") != nullptr;
-    if (const wchar_t* a = std::wcsstr(GetCommandLineW(), L"--after-pid ")) {
-        if (HANDLE old = OpenProcess(SYNCHRONIZE, FALSE, DWORD(_wtoi(a + 12)))) {
-            WaitForSingleObject(old, 20000);
-            CloseHandle(old);
-        }
-    }
     SetUnhandledExceptionFilter(app::WriteCrashDump);
     std::signal(SIGABRT, [](int) { app::WriteCrashDump(nullptr); });
     timeBeginPeriod(1);
@@ -307,34 +309,33 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     bool relaunched = std::wcsstr(GetCommandLineW(), L"--relaunched") != nullptr;
     std::string log = app::kGame.log;
     if (app::Instance() > 1) log += "-" + std::to_string(app::Instance());
-    if (in_game_launcher) log += "-launcher";
     logx::Init((app::ExeDir() / "logs").string(), log, relaunched);
+    std::error_code ec;
+    const bool first_run = !std::filesystem::exists(app::ExeDir() / app::kGame.settings, ec);
     app::Load();
+    if (first_run) app::launcher::FirstRun();  // LOCAL (ETM)
     app::RemoveOldPrograms();  // LOCAL (ETM): old_saves.cpp
-    // LOCAL (ETM): the game here is the other USA release: its executable takes over, this one waits as its parent
-    // (not for --prepare: it is given its own game, which may be another than the remembered one; RunPrepare hands over)
-    if (!in_game_launcher && !std::wcsstr(GetCommandLineW(), L"--prepare") && app::ProbeGame().state == 3) {
+    if (std::wcsstr(GetCommandLineW(), L"--prepare")) {  // LOCAL (ETM): RecompLauncher Easy Setup; ends at once, without the game's normal shutdown
+        const int code = app::setup::RunPrepare();
+        TerminateProcess(GetCurrentProcess(), UINT(code));
+        return code;
+    }
+    // LOCAL (ETM): the game beside this executable, or the one chosen before. When it is the other USA release its
+    // executable takes over, and this one waits as its parent.
+    app::GameProbe found = app::ProbeGame();
+    if (found.state != 1 && found.state != 3 && !app::AskForGame(found)) return 1;
+    if (found.state == 3) {
         const int code = app::RunSibling(true);
         if (code >= 0) {
             TerminateProcess(GetCurrentProcess(), UINT(code));
             return code;
         }
     }
-    if (std::wcsstr(GetCommandLineW(), L"--prepare")) {  // LOCAL (ETM): RecompLauncher Easy Setup; ends at once, without the game's normal shutdown
-        const int code = app::setup::RunPrepare();
-        TerminateProcess(GetCurrentProcess(), UINT(code));
-        return code;
-    }
-    if (in_game_launcher) {  // LOCAL (ETM): F1 in game: only the launcher, over the running game
-        app::RunLauncher();
-        return 0;
-    }
     if (app::kGame.init) app::kGame.init();
     if (relaunched && !logx::kVerbose) LOGR("Relaunched: %s", IMAGE_XBE);
     else app::LogSystem();
 
     app::GameFiles game;
-    if (!app::RunLauncher()) return 0;  // LOCAL (ETM): first, so a missing game file can be loaded in it
     if (!app::FindGame(game)) return 1;
     if (!app::PrepareGameCode(game)) return 1;
 

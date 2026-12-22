@@ -17,7 +17,7 @@ struct Pad;
 namespace app {
 
 // LOCAL (ETM): the port's version, set here only
-inline constexpr const char* kVersion = "0.11.3";
+inline constexpr const char* kVersion = "0.11.4";
 // LOCAL (ETM): the game's presents so far, for the FPS in the window title (title_stats.cpp)
 inline std::atomic<uint64_t> g_frames_presented{0};
 inline std::atomic<uint64_t> g_frames_shown{0};  // LOCAL (ETM): pictures on the screen, the generated ones too (gpu\framegen.cpp)
@@ -33,6 +33,7 @@ inline constexpr uint32_t kFpsCapRefresh = 1;  // fps_cap: the monitor's refresh
 
 // what draws the frame
 enum class Renderer : uint32_t { D3D11, D3D12, Vulkan };
+inline std::atomic<Renderer> g_renderer{};  // LOCAL (ETM): the one that is running; the setting is for the next start
 inline const char* RendererName(Renderer r) {
     if (r == Renderer::D3D11) return "Direct3D 11";
     return r == Renderer::Vulkan ? "Vulkan" : "Direct3D 12";
@@ -46,7 +47,7 @@ struct Settings {
     DisplayMode display_mode = DisplayMode::Borderless;
     uint32_t width = 0, height = 0;  // 0 is the desktop mode
     uint32_t render_percent = 100;   // of the output height
-    uint32_t fps_cap = 60;           // 0 unlimited, kFpsCapRefresh the monitor's refresh rate
+    uint32_t fps_cap = 60;           // 0 unlimited, kFpsCapRefresh the monitor's refresh rate; LOCAL (ETM): the game's own rate too
     bool vsync = true;
     uint32_t aniso = 16;  // LOCAL (ETM): 0 as the game asks
     Renderer renderer = DefaultRenderer();  // one that fails to start, or loses the GPU, gives way to the others
@@ -57,7 +58,6 @@ struct Settings {
     uint32_t audio_output = 0;         // audio::kOutputAuto, Stereo, Surround or Mono
     std::string join_ip;                   // co-op: a host past the LAN the system link search also asks
     bool title_stats = true;                // LOCAL (ETM): statistics in the window title
-    bool launcher_music = true;             // LOCAL (ETM): launcher_music.cpp
     uint32_t stats_overlay = 0;             // LOCAL (ETM): on the picture, F4: 0 off, 1 frame rate, 2 everything
     bool frame_generation = false;          // LOCAL (ETM): F3 (Direct3D 12 only), gpu\framegen.h
     bool low_latency = false;               // LOCAL (ETM): low latency: Direct3D 12 waitable swap chain, read at start
@@ -84,9 +84,8 @@ Mode Output();
 float RenderScale(uint32_t guest_height);
 // the output is 3:2 or wider: the console reports a widescreen TV and the frame is shown 16:9, else 4:3 as on a 4:3 TV
 bool Widescreen();
-bool OpenLauncherOverGame();  // LOCAL (ETM): F1 in game; false if it could not be started
-bool LauncherOverGame();      // LOCAL (ETM): it is open (the game ignores the pad meanwhile)
 uint32_t ScreenRefreshRate();  // LOCAL (ETM): the game window's monitor's, 0 unknown
+uint32_t FrameRateLimit();  // LOCAL (ETM): the frame rate setting as a number, 0 for no limit
 // LOCAL (ETM): the last second's figures, for the overlay (title_stats.cpp)
 struct LiveStats {
     double fps = 0, shown = 0, ms = 0, low = 0, worst_ms = 0, cpu = 0, gpu = -1, ram_gb = 0, vram_gb = 0;
@@ -107,7 +106,7 @@ struct GameFiles {
     std::vector<uint8_t> xbe;
 };
 bool FindGame(GameFiles& game);
-// LOCAL (ETM): the launcher's game file check. state: 0 not usable, 1 this game, 2 another release of it, 3 the
+// LOCAL (ETM): the game file check. state: 0 not usable, 1 this game, 2 another release of it, 3 the
 // other USA release, which the other executable beside this one runs
 struct GameProbe {
     int state = 0;
@@ -124,6 +123,7 @@ bool GameXbeIs(const std::filesystem::path& path, std::string_view file, uint64_
 std::string PathText(const std::filesystem::path& path);                  // UTF-8
 GameProbe CheckGamePath(const std::filesystem::path& path);  // one image, folder or default.xbe
 GameProbe ProbeGame();                                       // what would start now
+bool AskForGame(GameProbe& found);  // no usable game: says so, and lets the player choose their disc image
 // LOCAL (ETM): starts the other USA release's executable with this one's arguments; its exit code after waiting for it
 // to end, 0 without waiting, -1 when it did not start
 int RunSibling(bool wait);
@@ -133,7 +133,7 @@ std::string Sha1(const std::vector<uint8_t>& data);  // lower case hex
 // the recompiled code, <exe>.dll, built from the game in assets when missing or out of date (game_code.cpp) and
 // loaded; false after telling the player why the game cannot start, or when they chose not to start it yet
 bool PrepareGameCode(const GameFiles& game);
-// LOCAL (ETM): the same build without its window, for the launcher's game file window (game_setup.cpp)
+// LOCAL (ETM): the same build without its window, for --prepare (game_setup.cpp)
 bool GameCodeCurrent(const GameFiles& game);                    // nothing to build
 bool BuildGameCode(const GameFiles& game, std::string& error);  // blocks; error is empty when cancelled
 void CancelGameCode(bool cancel = true);  // false: arms it again before a build
@@ -150,8 +150,6 @@ bool StartHandover();   // window thread, at launch; true: the game window start
 bool HandingOver();
 void FinishHandover();  // any thread but the window thread's: opens the game window, lets the old instance go
 
-// LOCAL (ETM): the launcher (launcher.cpp), before the game starts; false: the player closed it
-bool RunLauncher();
 // LOCAL (ETM): once, the game window up and the settings loaded
 void StartTitleStats();
 

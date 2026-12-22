@@ -19,7 +19,7 @@
 #include "core/diag.h"
 #include "core/log.h"
 
-// LOCAL (ETM): settings.toml keys (game_info.cpp option table; launcher rows in launcher.cpp and
+// LOCAL (ETM): settings.toml keys (game_info.cpp option table; rows in app/launcher.cpp and
 // src/game/pad_feedback.cpp). research/input_pad.md has the whole list.
 bool etm_pad_adaptive = false;      // pad_adaptive_triggers
 uint32_t etm_pad_bind[16] = {};   // LOCAL (ETM): pad_bind_<button>: 0 = the button itself, else the button it acts as + 1
@@ -53,6 +53,8 @@ uint32_t g_led[4] = {~0u, ~0u, ~0u, ~0u};   // LOCAL (ETM): light bar colour las
 // LOCAL (ETM): from the script (ScriptedPad, outside g_lock): extra buttons held (bit = SDL_GamepadButton) and "pad2"
 std::atomic<uint32_t> g_script_extra{0};
 std::atomic<bool> g_script_pad2{false};
+std::atomic<uint16_t> g_tap{0};  // LOCAL (ETM): Tap
+std::atomic<uint64_t> g_tap_end{0};
 
 void AdaptiveTriggers(SDL_Gamepad* pad);
 
@@ -374,7 +376,7 @@ struct Remap { SDL_GamepadButton from; std::string from_name, to; bool down[4]; 
 std::vector<Remap> g_remap;
 void LoadRemap() {
     static const char* env = std::getenv("ETM_PAD_REMAP");
-    static uint32_t loaded_for = ~0u;  // the setting can change in the launcher after the first read
+    static uint32_t loaded_for = ~0u;  // the setting can change in the menu after the first read
     const uint32_t key = env ? 1000u : etm_pad_paddles + (etm_ps2_controls ? 100u : 0u);
     if (key == loaded_for) return;
     loaded_for = key;
@@ -395,7 +397,7 @@ void LoadRemap() {
     LOGR("input: %zu extra buttons mapped (%s)", g_remap.size(), env ? "ETM_PAD_REMAP" : text ? text : "off");
 }
 // LOCAL (ETM): the player's own button assignments. Index 0..7 the digital buttons (up down left right start back l3
-// r3), 8..15 the analog ones (a b x y rb lb lt rt). The launcher reads the raw pad, so it switches this off.
+// r3), 8..15 the analog ones (a b x y rb lb lt rt). Choosing a new button reads the raw pad, so that switches this off.
 std::atomic<bool> g_raw{false};
 void ApplyBinds(Pad& p) {
     bool any = false;
@@ -580,12 +582,16 @@ Pad Poll(int port) {
     }
     if (port == 0) ScriptedPad(p);
     if (app::kGame.pad) app::kGame.pad(port, p);
-    if (app::LauncherOverGame()) {  // LOCAL (ETM): F1 launcher open: the game gets nothing
-        const bool on = p.connected;
-        p = Pad{};
-        p.connected = on;
+    if (port == 0 && SDL_GetTicks() < g_tap_end) {  // LOCAL (ETM)
+        p.buttons |= g_tap;
+        p.connected = true;
     }
     return p;
+}
+
+void Tap(uint16_t buttons, uint32_t ms) {
+    g_tap = buttons;
+    g_tap_end = SDL_GetTicks() + ms;
 }
 
 void SetRaw(bool on) { g_raw = on; }

@@ -2,7 +2,7 @@
 //
 // Two optional parts, both off unless the player asks:
 //
-// 1. Create finished saves (launcher Saves page button, or ETM_FINISHED_SAVES=1 for one session).
+// 1. Create finished saves (Recomp > Saves button, or ETM_FINISHED_SAVES=1 for one session).
 //    The retail XBE still holds the developers' "Create Debug Save" code (0x156FC0, unreferenced: no menu reaches it).
 //    It builds a profile with 0x145890: every story load point of one character (0x142CA0 Niobe, 0x143E80 Ghost, 48
 //    and 52 load points), the multiplayer fight level's load points (level 0, lp 0xB..0x17) and the bonus level
@@ -12,7 +12,7 @@
 //    layout are the game's; no game data is shipped and no existing save is touched (a name that already exists on
 //    the HDD is skipped, never overwritten).
 //
-// 2. Unlock hacking files (launcher toggle "Unlock all hacking files", settings.toml unlock_hacking; ETM_UNLOCK_ALL=1
+// 2. Unlock hacking files (Recomp > Saves toggle "Unlock all hacking files", settings.toml unlock_hacking; ETM_UNLOCK_ALL=1
 //    forces on, =0 off). The hacking terminal decides which FMV/IMG files are "*LOCKED" in 0x159440 from three fields
 //    the front end copies out of the loaded save: +0x10 level reached, +0x12 character, +0x18 movies-seen mask (22
 //    bits). Around that one call we put in "last level, Ghost, all 22 movies" and put the real values back afterwards,

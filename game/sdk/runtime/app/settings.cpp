@@ -67,6 +67,13 @@ void Load() {
     s.height = t["height"].value_or(s.height);
     s.render_percent = t["render_percent"].value_or(s.render_percent);
     s.fps_cap = t["fps_cap"].value_or(s.fps_cap);
+    // LOCAL (ETM): up to 0.11.3 the game's rate was a setting of its own (0 its own 60, 999 no limit) and fps_cap only
+    // limited what is shown. Now fps_cap is both: the lower of the two, which is what the player got, is kept.
+    const std::optional<uint32_t> game_fps = t["game_fps"].value<uint32_t>();
+    if (game_fps && *game_fps < 999) {
+        const uint32_t game = *game_fps ? *game_fps : 60;
+        if (s.fps_cap == 0 || (s.fps_cap == kFpsCapRefresh ? game <= 60 : game < s.fps_cap)) s.fps_cap = game;
+    }
     s.vsync = t["vsync"].value_or(s.vsync);
     s.aniso = t["anisotropic_filtering"].value_or(s.aniso);
     s.renderer = ParseRenderer(t, s.renderer);
@@ -75,7 +82,6 @@ void Load() {
     s.texture_dump_format = std::min(t["texture_dump_format"].value_or(s.texture_dump_format), 1u);
     s.join_ip = t["join_ip"].value_or(s.join_ip);
     s.title_stats = t["title_stats"].value_or(s.title_stats);  // LOCAL (ETM)
-    s.launcher_music = t["launcher_music"].value_or(s.launcher_music);  // LOCAL (ETM)
     s.stats_overlay = std::min(t["stats_overlay"].value_or(s.stats_overlay), 2u);  // LOCAL (ETM)
     s.frame_generation = t["frame_generation"].value_or(s.frame_generation);  // LOCAL (ETM)
     s.motion_blur = t["motion_blur"].value_or(s.motion_blur);  // LOCAL (ETM)
@@ -96,6 +102,7 @@ void Load() {
     s.vol_streams = std::min(t["volume_music_speech"].value_or(s.vol_streams), 100u);
     audio::SetVolumes(s.vol_master, s.vol_effects, s.vol_streams);
     audio::SetOutputMode(s.audio_output);
+    if (game_fps) Save();  // LOCAL (ETM): without the old key, so that it is not applied to a later choice
 }
 
 namespace {
@@ -115,7 +122,6 @@ toml::table Table() {
                   {"texture_dump_format", int64_t(s.texture_dump_format)},
                   {"join_ip", s.join_ip},
                   {"title_stats", s.title_stats},  // LOCAL (ETM)
-                  {"launcher_music", s.launcher_music},  // LOCAL (ETM)
                   {"stats_overlay", int64_t(s.stats_overlay)},  // LOCAL (ETM)
                   {"frame_generation", s.frame_generation},  // LOCAL (ETM)
                   {"motion_blur", s.motion_blur},  // LOCAL (ETM)
