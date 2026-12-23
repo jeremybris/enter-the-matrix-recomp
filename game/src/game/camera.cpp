@@ -32,6 +32,7 @@ uint32_t etm_camera_sensitivity = 100;
 
 X86_EXTERN_FUNC(__imp__sub_00193190);
 X86_EXTERN_FUNC(__imp__sub_0017A9D0);
+X86_EXTERN_FUNC(__imp__sub_001844D0);  // LOCAL (ETM): hotfix mouse
 X86_EXTERN_FUNC(__imp__sub_0017DD30);
 X86_EXTERN_FUNC(__imp__sub_00138890);
 
@@ -947,6 +948,20 @@ X86_FUNC(sub_00193190) {
     kernel::W32(bits_va, bits);
     g.body = Heading(w.character);
     MoveLog(w, pad, bits, previous, free_move, air);
+}
+
+// LOCAL (ETM): hotfix mouse (issue #12). 0x17DD30 mode 2 eases the camera's orientation (camera+0x40) toward the ideal one
+// with a quaternion slerp (0x1844D0, called from 0x17E2CC, return 0x17E2D1) by 0.15 per tick: about 0.1 s of drift after the
+// mouse stops. Our yaw/pitch are already the exact mouse angle in the ideal orientation, so with the mouse in charge the
+// slerp factor is raised (Off: 1 = the ideal orientation at once; Low: 0.6). The pad right stick keeps the original ease.
+// Stack: [esp] return, +4 current (camera+0x40, in and out), +8 target, +0xC factor.
+X86_FUNC(sub_001844D0) {
+    if (etm_mouse_smoothing < 2 && kernel::R32(ctx.esp) == 0x17E2D1 && EtmKeyboardLast() && g.have) {
+        const uint32_t camera = kernel::R32(ctx.esp + 4) - 0x40;
+        if (kernel::R32(camera + 0x2D4) == 2 && ReadFloat(camera + 0x2EC) >= 1.0f)  // third person, no mode blend
+            WriteFloat(ctx.esp + 0xC, etm_mouse_smoothing == 0 ? 1.0f : 0.6f);
+    }
+    __imp__sub_001844D0(ctx, base);
 }
 
 // Ideal camera, thiscall, 9 stack arguments: position*, target*, ..., 5th the character, 6th the mode. Mode 2 places

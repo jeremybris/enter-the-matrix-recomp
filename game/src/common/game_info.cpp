@@ -111,7 +111,7 @@ static void EtmUi(double fps) {
 // switch set in the environment keeps its value.
 static bool etm_bug_fixes = true;
 extern bool etm_game_loaded, etm_keyboard, etm_film_full;  // LOCAL (ETM): keyboard.cpp, ultrawide.cpp
-extern uint32_t etm_mouse_sensitivity;
+extern uint32_t etm_mouse_sensitivity, etm_mouse_smoothing;  // LOCAL (ETM): hotfix mouse
 extern uint32_t etm_shadow_casters, etm_aim_smoothing, etm_aim_assist, etm_reticle_style;  // LOCAL (ETM): issue #9
 static void ApplyBugFixes() {
     etm_game_loaded = true;
@@ -158,6 +158,7 @@ static std::vector<app::Option> EtmOptions() {
                 {"ps2_controls", &etm_ps2_controls, nullptr},  // LOCAL (ETM): ps2_controls.cpp
                 {"keyboard_mouse", &etm_keyboard, nullptr},  // LOCAL (ETM): keyboard.cpp
                 {"mouse_sensitivity", nullptr, &etm_mouse_sensitivity},
+                {"mouse_smoothing", nullptr, &etm_mouse_smoothing},  // LOCAL (ETM): hotfix mouse
                 {"film_full", &etm_film_full, nullptr},
                 {"shortcut_menu", &etm_shortcut_menu, nullptr},  // LOCAL (ETM): research/shortcuts.md
                 {"cheat_infinite_health", &etm_cheat_health, nullptr},  // LOCAL (ETM): research/cheats.md

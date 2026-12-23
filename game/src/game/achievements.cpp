@@ -167,8 +167,7 @@ void Load() {
     FILE* f = std::fopen(SavePath().c_str(), "rb");
     if (!f) {
 #ifdef ETM_USE_RL_ACH  // LOCAL (ETM): issue #11: no progress file yet, still connect
-        RlStart();
-        rl_ach_save_loaded();
+        RlStart();  // LOCAL (ETM): hotfix #11: no rl_ach_save_loaded(): that marks the next 10 s of unlocks as Casual
 #endif
         return;
     }
@@ -185,8 +184,7 @@ void Load() {
         for (int i = 0; i < kAchCount; i++)
             if (s.find(std::string("\"") + kAch[i].id + "\"", u) != std::string::npos) g_have[i] = true;
 #ifdef ETM_USE_RL_ACH  // LOCAL (ETM): issue #11: what the progress file already has is kept, never counted as Ranked
-    RlStart();
-    rl_ach_save_loaded();
+    RlStart();  // LOCAL (ETM): hotfix #11: no rl_ach_save_loaded() here either
     for (int i = 0; i < kAchCount; i++)
         if (g_have[i]) rl_ach_event_earlier(kAch[i].id);
 #endif

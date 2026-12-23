@@ -2,6 +2,28 @@
 
 Newest first. Each version has its own page on the [Releases page](https://github.com/TheRealAfsan/Enter-the-Matrix-Remastered/releases).
 
+## v1.0.5
+
+### Fixed
+- **Esc did nothing on the title screen (#19).** "Press Esc to Begin" now starts the game. Checked with a real Esc key press.
+- The launcher and window title said 0.1.0; they now show the real version.
+
+## v1.0.4
+
+### Fixed
+- **Esc did nothing on the title screen (#19).** "Press Esc to Begin" now works; Esc was treated as Back there. Not yet confirmed by a real key press on my side.
+
+### Added
+- `.recomp.json`, so the recomp.board list shows the project's release, disc, launcher file and status (#20).
+
+## v1.0.3
+
+### Fixed
+- **Achievements counted as Casual (#11).** The game wrongly told Recomp Launcher a savegame had been loaded at every level start, so the Niobe and Ghost character achievements came up as Casual. Old Casual marks stay unless you delete `achievements.json`.
+
+### New (experimental)
+- **Mouse smoothing (#12):** Off / Low / Original on the Game page. Shortens the camera's ease after you stop moving the mouse. Original is unchanged; the gamepad is not affected. Not measured, feedback wanted.
+
 ## v1.0.2
 
 ### Fixed

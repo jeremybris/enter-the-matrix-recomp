@@ -662,6 +662,35 @@
       }
     },
     {
+      "id": "mouse_smoothing",
+      "label": "Mouse smoothing",
+      "help": "For the free camera (Modern 2). Original: the game's own camera ease. Low: a very short ease. Off: the view stops the moment the mouse does.",
+      "group": "Controls",
+      "choices": [
+        {
+          "label": "Off",
+          "set": {
+            "mouse_smoothing": "0"
+          }
+        },
+        {
+          "label": "Low",
+          "set": {
+            "mouse_smoothing": "1"
+          }
+        },
+        {
+          "label": "Original",
+          "set": {
+            "mouse_smoothing": "2"
+          }
+        }
+      ],
+      "defaults": {
+        "mouse_smoothing": "2"
+      }
+    },
+    {
       "id": "camera_sensitivity",
       "label": "Camera sensitivity",
       "help": "How fast the camera turns on the controller.",

@@ -2,6 +2,8 @@
 // Copy to game\src\game\ after applying input_pad_type.patch. Text is changed in memory only.
 // Hook: 0x148DE0 (get string: thiscall, ecx = text table, args id, params*; returns UTF-16LE).
 // ETM_BUTTON_PROMPTS=0 switches it off; ETM_PAD_NAMES=ps5|ps4|xbox|switch forces the names (self-tests).
+#include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -136,8 +138,22 @@ uint32_t GuestCopy(const std::u16string& s) {
 
 }  // namespace
 
+// LOCAL (ETM): issue #19: the title screen looks its prompt ("Press START to begin", text 334 in every language) up again
+// for every frame it draws, from this one place, so the last time it did tells whether the title is on the screen
+constexpr uint32_t kTitlePromptText = 334, kTitlePromptCall = 0x12C006;
+static std::atomic<uint64_t> g_title_prompt_at{0};
+static uint64_t NowMs() {
+    using namespace std::chrono;
+    return uint64_t(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+}
+bool EtmTitleScreen() {
+    const uint64_t at = g_title_prompt_at;
+    return at && NowMs() - at < 300;
+}
+
 X86_FUNC(sub_00148DE0) {
     const uint32_t table = ctx.ecx;
+    if (kernel::R32(ctx.esp) == kTitlePromptCall && kernel::R32(ctx.esp + 4) == kTitlePromptText) g_title_prompt_at = NowMs();
     __imp__sub_00148DE0(ctx, base);
 
     static const char* off = std::getenv("ETM_BUTTON_PROMPTS");

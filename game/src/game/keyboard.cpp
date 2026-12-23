@@ -33,9 +33,11 @@
 
 bool etm_keyboard = true;
 uint32_t etm_mouse_sensitivity = 100;
+uint32_t etm_mouse_smoothing = 2;  // LOCAL (ETM): hotfix mouse: 0 Off, 1 Low, 2 Original (the game's own camera ease)
 bool etm_game_loaded = false;
 
 bool EtmPaused();  // quicksave.cpp
+bool EtmTitleScreen();  // button_prompts.cpp
 extern uint32_t etm_key_bind[16];  // LOCAL (ETM): input.cpp
 
 namespace {
@@ -312,7 +314,8 @@ void EtmKeyboardMerge(int port, input::Pad& p) {
     // what Esc does is settled when it goes down: held on, it must not close the menu it just opened
     static Esc esc = Esc::None;
     if (!h.k[kEsc]) esc = Esc::None;
-    else if (esc == Esc::None) esc = at.playing || at.cutscene || at.paused ? Esc::Start : Esc::Back;
+    // LOCAL (ETM): issue #19: on the title screen ("Press ESC to begin") Esc is the Start button, not Back
+    else if (esc == Esc::None) esc = EtmTitleScreen() || at.playing || at.cutscene || at.paused ? Esc::Start : Esc::Back;
     if (esc == Esc::Start) p.buttons |= bStart;
     if (esc == Esc::Back) p.analog[aB] = 0xFF;
     if (!at.playing) return Menu(h, wheel, p);
@@ -375,4 +378,11 @@ RegisterRow r_kb("Game", Toggle("Keyboard and mouse", &etm_keyboard,
 // scale as before, so every saved value means the same
 RegisterRow r_ms("Game", Steps("Mouse sensitivity", &etm_mouse_sensitivity, Range(20, 400, 10),
                                [](uint32_t v) { return std::to_string(v) + " %"; }, "How far the mouse turns the view."));
+// LOCAL (ETM): hotfix mouse: issue #12
+RegisterRow r_msm("Game", Choice("Mouse smoothing", &etm_mouse_smoothing, {"Off", "Low", "Original"},
+                                 "Off: the view turns exactly with the mouse and stops the moment it stops. Low: a very short ease. "
+                                 "Original: the game's own camera ease. For the free camera of Modern 2; controller sticks are not affected."));
+struct MouseDefaults {  // LOCAL (ETM): hotfix mouse: covered by "reset to defaults"
+    MouseDefaults() { AddResetter([] { etm_mouse_smoothing = 2; }); }
+} g_mouse_defaults;
 }  // namespace

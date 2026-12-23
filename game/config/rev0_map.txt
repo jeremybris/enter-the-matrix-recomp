@@ -50,6 +50,7 @@
 00127EF0  0012C650  function
 00128830  0012CF90  function
 0012A1F0  0012E950  function
+0012C006  001306C9  after the title screen's call for text 334, at 0x12C001 and 0x1306C4
 0012DEE0  001324F0  called by 1 of 1 matched calls; the first release has one page less
 0012DF70  00132570  function; only the jump table after it differs
 00132AD0  00136F00  function
@@ -87,6 +88,8 @@
 0017A9D0  00181DA0  function
 0017CFF0  001843C0  function
 0017DD30  00185100  function
+0017E2D1  001856A1  in sub_0017DD30
+001844D0  0018B8A0  function
 0017F4EC  001868BC  in sub_0017F1E0
 00180028  001873F8  in sub_0017F76A
 00180062  00187432  in sub_0017F76A
