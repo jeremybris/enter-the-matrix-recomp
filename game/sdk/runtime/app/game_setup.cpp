@@ -7,7 +7,9 @@
 #endif
 #include <windows.h>
 #include <bcrypt.h>
+#ifdef _WIN32
 #pragma comment(lib, "bcrypt.lib")
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -96,9 +98,9 @@ bool Integrity(const fs::path& path) {
         uint64_t size = 0;
         if (folder) {
             std::error_code ec;
-            size = fs::file_size(dir / want.path, ec);
+            size = fs::file_size(GameFile(dir, want.path), ec);
             if (ec) wrong = "missing";
-            else file.open(dir / want.path, std::ios::binary);
+            else file.open(GameFile(dir, want.path), std::ios::binary);
         } else if (!entry || entry->dir) {
             wrong = "missing";
         } else {
@@ -106,7 +108,7 @@ bool Integrity(const fs::path& path) {
         }
         if (!wrong && size != want.size) wrong = "the wrong size";
         if (!wrong && !sha.Begin()) {
-            Set(&Snapshot::integrity, Mark::Failed, "Windows could not start the check.");
+            Set(&Snapshot::integrity, Mark::Failed, "The check could not be started.");
             return false;
         }
         uint64_t at = 0;

@@ -122,7 +122,13 @@ static void ApplyBugFixes() {
                              "ETM_FIX_PORTALS", "ETM_FIX_SPAWNID", "ETM_FIX_TRIGGERID", "ETM_FIX_VBLANK",
                              "ETM_FIX_LOWGRAVITY", "ETM_FIX_TRIGGERSWEEP",
                              "ETM_FIX_AICOLLIDE"})  // LOCAL (ETM): last three, fixes4.cpp / ai_collision.cpp
-        if (!std::getenv(name)) _putenv_s(name, "0");
+        if (!std::getenv(name)) {
+#ifdef _WIN32
+            _putenv_s(name, "0");
+#else
+            setenv(name, "0", 1);
+#endif
+        }
 }
 
 // the settings the game has, and the player's own buttons and keys (Recomp, Gamepad and Keyboard)

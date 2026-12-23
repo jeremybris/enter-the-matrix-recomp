@@ -10,7 +10,12 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 namespace kernel {
 
@@ -46,11 +51,25 @@ std::string Upper(std::string s) {
 
 Disc::~Disc() {
     if (file_ == -1) return;
+#ifdef _WIN32
     CloseHandle(HANDLE(file_));
+#else
+    ::close(int(file_));
+#endif
 }
 
 // each read carries its own position, so threads reading at once do not queue on one handle
 uint32_t Disc::ReadAt(uint64_t at, void* out, uint32_t len) const {
+#ifndef _WIN32
+    uint32_t done = 0;
+    while (done < len) {
+        ssize_t n = ::pread(int(file_), static_cast<char*>(out) + done, len - done, off_t(at + done));
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        done += uint32_t(n);
+    }
+    return done;
+#else
     thread_local HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     OVERLAPPED o{};
     o.Offset = DWORD(at);
@@ -60,11 +79,16 @@ uint32_t Disc::ReadAt(uint64_t at, void* out, uint32_t len) const {
     if (!ReadFile(HANDLE(file_), out, len, nullptr, &o) && GetLastError() != ERROR_IO_PENDING) return 0;
     if (!GetOverlappedResult(HANDLE(file_), &o, &got, TRUE)) return 0;
     return got;
+#endif
 }
 
 bool Disc::Open(const std::filesystem::path& path, std::string& error) {
     path_ = path;
+#ifdef _WIN32
     file_ = intptr_t(CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr));
+#else
+    file_ = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
+#endif
     if (file_ == -1) {
         error = "cannot open the file";
         return false;

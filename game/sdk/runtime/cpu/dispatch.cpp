@@ -5,7 +5,11 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#ifndef _WIN32
+#include <dlfcn.h>
+#endif
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -22,6 +26,7 @@
 
 #include <intrin.h>
 
+#ifdef _WIN32
 // the C runtime functions the game code DLL calls, passed on to the DLLs that have them
 #pragma comment(linker, "/EXPORT:memcpy=vcruntime140.memcpy")
 #pragma comment(linker, "/EXPORT:memmove=vcruntime140.memmove")
@@ -40,6 +45,11 @@
 #pragma comment(linker, "/EXPORT:exp2=ucrtbase.exp2")
 #pragma comment(linker, "/EXPORT:ldexp=ucrtbase.ldexp")
 #pragma comment(linker, "/EXPORT:frexp=ucrtbase.frexp")
+#else
+// LOCAL (ETM): the calls into the game code library, x86_stubs.cpp
+extern "C" X86Func* X86CodeSlots[];
+extern "C" const unsigned long X86CodeSlotCount, X86CodeSlotsId;
+#endif
 
 namespace {
 
@@ -67,8 +77,24 @@ namespace dispatch {
 
 // the game code DLL and its tables; data comes by name, as the delay loaded imports carry only functions
 bool Load(const std::filesystem::path& dll) {
+#ifdef _WIN32
     HMODULE m = LoadLibraryW(dll.c_str());
     if (!m) return false;
+#else
+    void* m = dlopen(dll.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (!m) {
+        LOGE("game code: %s", dlerror());
+        return false;
+    }
+    auto GetProcAddress = [](void* library, const char* name) { return dlsym(library, name); };
+    auto* id = static_cast<const uint64_t*>(dlsym(m, "X86BodiesId"));
+    auto* bodies = static_cast<X86Func* const*>(dlsym(m, "X86Bodies"));
+    if (!id || !bodies || *id != X86CodeSlotsId) {
+        LOGE("game code: the library was made for another version of this program");
+        return false;
+    }
+    std::copy(bodies, bodies + X86CodeSlotCount, X86CodeSlots);
+#endif
     g_mappings = reinterpret_cast<const X86FuncMapping*>(GetProcAddress(m, "X86FuncMappings"));
     g_continuations = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "X86Continuations"));
     auto* lo = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "X86CodeBase"));

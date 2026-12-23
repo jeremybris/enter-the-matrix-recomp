@@ -352,12 +352,17 @@ void UpdatePads() {
     uint64_t now = SDL_GetTicks();
     if (!g_sdl || now == last) return;
     last = now;
+#ifndef _WIN32
+    // LOCAL (ETM): SDL has the window too here and its events belong to the window thread, which passes on Plug
+    SDL_UpdateGamepads();
+#else
     SDL_PumpEvents();
     SDL_Event e;
     while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) == 1) {
         if (e.type == SDL_EVENT_GAMEPAD_ADDED) AddPad(e.gdevice.which);
         else if (e.type == SDL_EVENT_GAMEPAD_REMOVED) RemovePad(e.gdevice.which);
     }
+#endif
     FollowActive();
     UpdateLights(now);
 }
@@ -537,6 +542,15 @@ void Init() {
         SDL_free(ids);
     }
 }
+
+#ifndef _WIN32
+void Plug(uint32_t id, bool in) {
+    std::lock_guard lock(g_lock);
+    if (!g_sdl) return;
+    if (in) AddPad(id);
+    else RemovePad(id);
+}
+#endif
 
 Pad Poll(int port) {
     Pad p;

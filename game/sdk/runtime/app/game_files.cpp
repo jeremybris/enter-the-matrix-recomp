@@ -8,7 +8,9 @@
 #endif
 #include <windows.h>
 #include <commdlg.h>
+#ifdef _WIN32
 #pragma comment(lib, "comdlg32.lib")
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -24,6 +26,9 @@
 #include "kernel/crypto.h"
 #include "kernel/disc.h"
 #include "xbe/xbe.h"
+#ifndef _WIN32
+#include "linux/host.h"
+#endif
 
 extern const char kImageSha1[];  // the xbe recompiled into this executable, written by CMake
 
@@ -52,6 +57,34 @@ bool Runs(const std::string& sha) {
         if (std::string_view(xbe) == IMAGE_XBE && sha == release) return true;
     return false;
 }
+
+}  // namespace
+
+fs::path GameFile(const fs::path& dir, const char* name) {
+#ifdef _WIN32
+    return dir / name;
+#else
+    fs::path at = dir;
+    std::string_view rest = name;
+    while (!rest.empty()) {
+        const size_t end = std::min(rest.find_first_of("/\\"), rest.size());
+        const std::string part(rest.substr(0, end));
+        rest.remove_prefix(std::min(end + 1, rest.size()));
+        std::error_code ec;
+        fs::path next = at / part;
+        if (!fs::exists(next, ec))
+            for (auto& e : fs::directory_iterator(at, ec))
+                if (strcasecmp(e.path().filename().c_str(), part.c_str()) == 0) {
+                    next = e.path();
+                    break;
+                }
+        at = next;
+    }
+    return at;
+#endif
+}
+
+namespace {
 
 bool ReadHostFile(const fs::path& path, std::vector<uint8_t>& out) {
     std::ifstream f(path, std::ios::binary);
@@ -86,12 +119,17 @@ void Settle(std::vector<uint8_t>& xbe) {
 
 // LOCAL (ETM): the two USA releases have an executable each, built from the same sources (CMakeLists.txt). The one
 // that finds the other's game starts the other and stays as its parent. A release is told by its entry point.
+#ifdef _WIN32
+#define SIBLING_EXE(name) L"" name ".exe"
+#else
+#define SIBLING_EXE(name) name
+#endif
 #ifdef ETM_REV0
-constexpr wchar_t kSiblingExe[] = L"EnterTheMatrix.exe";
+constexpr auto& kSiblingExe = SIBLING_EXE("EnterTheMatrix");
 constexpr uint32_t kSiblingEntry = 0x27FC57;
 constexpr char kThisRelease[] = "first release", kSiblingRelease[] = "Rev 1";
 #else
-constexpr wchar_t kSiblingExe[] = L"EnterTheMatrixRev0.exe";
+constexpr auto& kSiblingExe = SIBLING_EXE("EnterTheMatrixRev0");
 constexpr uint32_t kSiblingEntry = 0x288C7F;
 constexpr char kThisRelease[] = "Rev 1", kSiblingRelease[] = "first release";
 #endif
@@ -107,6 +145,15 @@ bool SiblingRuns(const std::vector<uint8_t>& xbe) {
 
 }  // namespace
 
+#ifndef _WIN32
+int RunSibling(bool) {  // takes this process's place, so there is nothing to wait for
+    SetEnvironmentVariableA("ETM_HANDOVER", "1");
+    LOGR("Game: the %s of the game, starting %s", kSiblingRelease, kSiblingExe);
+    host::Become(kSiblingExe);
+    SetEnvironmentVariableA("ETM_HANDOVER", nullptr);
+    return -1;
+}
+#else
 int RunSibling(bool wait) {
     std::wstring command = L"\"" + (ExeDir() / kSiblingExe).wstring() + L"\"";
     // this executable's arguments, after its own name
@@ -144,6 +191,7 @@ int RunSibling(bool wait) {
     CloseHandle(pi.hProcess);
     return int(code);
 }
+#endif
 
 std::string Sha1(const std::vector<uint8_t>& data) {
     alignas(8) uint8_t ctx[128];
@@ -206,7 +254,7 @@ bool ReadGame(const fs::path& path, GameFiles& game) {
     game.dir = GameFolderOf(path);
     kernel::Disc disc;
     std::string error;
-    if (IsGameFolder(path) ? !ReadHostFile(game.dir / IMAGE_XBE, game.xbe) : !(disc.Open(path, error) && disc.Load(IMAGE_XBE, game.xbe)))
+    if (IsGameFolder(path) ? !ReadHostFile(GameFile(game.dir, IMAGE_XBE), game.xbe) : !(disc.Open(path, error) && disc.Load(IMAGE_XBE, game.xbe)))
         return false;
     Settle(game.xbe);
     return true;
@@ -303,12 +351,12 @@ static std::vector<fs::path> Places(bool* chosen_first = nullptr) {
     std::error_code ec;
     if (const fs::path chosen = ChosenPath(); LowerExtension(chosen) == L".iso") {
         if (const fs::path here = ExeDir() / chosen.filename(); fs::is_regular_file(here, ec)) places.push_back(here);
-    } else if (!chosen.empty() && IsGameFolder(chosen) && fs::exists(ExeDir() / IMAGE_XBE, ec)) {
+    } else if (!chosen.empty() && IsGameFolder(chosen) && fs::exists(GameFile(ExeDir(), IMAGE_XBE), ec)) {
         places.push_back(chosen);
     }
     if (chosen_first) *chosen_first = !places.empty();
     auto folder = [&](const fs::path& dir) {
-        if (fs::exists(dir / IMAGE_XBE, ec)) places.push_back(dir);
+        if (fs::exists(GameFile(dir, IMAGE_XBE), ec)) places.push_back(dir);
         std::vector<fs::path> isos;
         for (auto& e : fs::directory_iterator(dir, ec))
             if (LowerExtension(e.path()) == L".iso" && e.is_regular_file(ec)) isos.push_back(e.path());
@@ -399,7 +447,7 @@ bool FindGame(GameFiles& game) {
     for (const fs::path& iso : Places()) {
         if (IsGameFolder(iso)) {
             const fs::path dir = GameFolderOf(iso);
-            if (ReadHostFile(dir / IMAGE_XBE, xbe) && consider(dir, std::move(xbe), nullptr, dir)) return true;
+            if (ReadHostFile(GameFile(dir, IMAGE_XBE), xbe) && consider(dir, std::move(xbe), nullptr, dir)) return true;
             continue;
         }
         auto disc = std::make_unique<kernel::Disc>();

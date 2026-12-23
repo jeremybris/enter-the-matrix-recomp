@@ -7,11 +7,18 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#ifdef _WIN32
 #include <dxgi1_6.h>
 #include <pdh.h>
 #include <pdhmsg.h>
 #include <psapi.h>
 #include <wrl/client.h>
+#else
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <functional>
@@ -31,7 +38,9 @@
 #include "core/log.h"
 #include "gpu/backend.h"
 
+#ifdef _WIN32
 #pragma comment(lib, "pdh.lib")
+#endif
 
 namespace app {
 
@@ -109,6 +118,44 @@ void LogPace() {
          vb_late1, vb_cb);
 }
 
+#ifndef _WIN32
+// LOCAL (ETM): Linux
+struct NoAdapter {
+    explicit operator bool() const { return false; }
+};
+NoAdapter Adapter(std::wstring& name) {
+    for (int i = 0; i < 50 && !g_gpu_name[0]; i++) Sleep(100);  // the renderer writes it when it starts
+    for (const char* p = g_gpu_name; *p; p++) name += wchar_t(*p);
+    return {};
+}
+// the whole GPU's, where the driver says it in sysfs (amdgpu, i915 and xe do not all); -1 when unavailable
+class GpuUsage {
+public:
+    GpuUsage() {
+        std::error_code ec;
+        for (auto& e : std::filesystem::directory_iterator("/sys/class/drm", ec))
+            if (auto f = e.path() / "device/gpu_busy_percent"; std::filesystem::exists(f, ec)) file_ = f;
+    }
+    double Read() {
+        double v = -1;
+        if (!file_.empty()) std::ifstream(file_) >> v;
+        return v;
+    }
+
+private:
+    std::filesystem::path file_;
+};
+uint64_t ProcessTime100ns() {
+    timespec t{};
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t);
+    return uint64_t(t.tv_sec) * 10000000ull + uint64_t(t.tv_nsec) / 100;
+}
+uint64_t PrivateBytes() {
+    uint64_t size = 0, resident = 0, shared = 0;
+    std::ifstream("/proc/self/statm") >> size >> resident >> shared;
+    return (resident - std::min(shared, resident)) * uint64_t(sysconf(_SC_PAGESIZE));
+}
+#else
 using Microsoft::WRL::ComPtr;
 
 // the adapter the Direct3D renderers ask for first; null when there is none
@@ -164,11 +211,23 @@ uint64_t ProcessTime100ns() {
     return value(kernel) + value(user);
 }
 
+uint64_t PrivateBytes() {
+    PROCESS_MEMORY_COUNTERS_EX mem{};
+    mem.cb = sizeof(mem);
+    GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&mem), sizeof(mem));
+    return mem.PrivateUsage;
+}
+#endif
+
 void Run(HWND hwnd) {
     std::wstring gpu_name;
-    ComPtr<IDXGIAdapter3> adapter = Adapter(gpu_name);
+    [[maybe_unused]] auto adapter = Adapter(gpu_name);
     GpuUsage usage;
+#ifdef _WIN32
     DWORD cpus = std::max<DWORD>(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS), 1);
+#else
+    DWORD cpus = std::max(std::thread::hardware_concurrency(), 1u);
+#endif
 
     std::wstring base = kGame.title;
     base += L" ";
@@ -219,9 +278,7 @@ void Run(HWND hwnd) {
         last_cpu = cpu;
 
         constexpr double kGb = 1024.0 * 1024.0 * 1024.0;
-        PROCESS_MEMORY_COUNTERS_EX mem{};
-        mem.cb = sizeof(mem);
-        GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&mem), sizeof(mem));
+        const uint64_t memory = PrivateBytes();
 
         wchar_t text[64];
         std::wstring title = base + L" [";
@@ -260,20 +317,22 @@ void Run(HWND hwnd) {
         }
         double gpu_percent = usage.Read();
         live.gpu = gpu_percent;
-        live.ram_gb = double(mem.PrivateUsage) / kGb;
+        live.ram_gb = double(memory) / kGb;
         for (wchar_t ch : gpu_name) live.gpu_name += char(ch < 128 ? ch : '?');
         if (gpu_percent >= 0.0) swprintf(text, 64, L" | GPU %.0f%%", gpu_percent);
         else swprintf(text, 64, L" | GPU --");
         title += text;
         if (!gpu_name.empty()) title += L" (" + gpu_name + L")";
-        swprintf(text, 64, L" | RAM %.2f GB", double(mem.PrivateUsage) / kGb);
+        swprintf(text, 64, L" | RAM %.2f GB", double(memory) / kGb);
         title += text;
+#ifdef _WIN32
         DXGI_QUERY_VIDEO_MEMORY_INFO video{};
         if (adapter && SUCCEEDED(adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &video))) {
             live.vram_gb = double(video.CurrentUsage) / kGb;
             swprintf(text, 64, L" | VRAM %.2f GB", live.vram_gb);
             title += text;
         }
+#endif
         // the window's picture size; a minimized window has none, so the last one stays
         static RECT size{};
         if (RECT r{}; !IsIconic(hwnd) && GetClientRect(hwnd, &r) && r.right && r.bottom) size = r;

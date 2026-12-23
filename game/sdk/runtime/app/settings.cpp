@@ -43,6 +43,9 @@ std::filesystem::path File() { return ExeDir() / kGame.settings; }
 
 // Wine and Proton run Vulkan natively and Direct3D through a translation layer
 Renderer DefaultRenderer() {
+#ifndef _WIN32
+    return Renderer::Vulkan;  // LOCAL (ETM): Linux has no other
+#endif
     if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version")) return Renderer::Vulkan;
     return gpu::D3D12Supported() ? Renderer::D3D12 : Renderer::D3D11;
 }

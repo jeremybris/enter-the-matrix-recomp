@@ -1,7 +1,9 @@
 #include "gpu/backend_common.h"
 
+#ifdef _WIN32
 #include <d3d12.h>
 #include <wrl/client.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +14,9 @@
 
 #include "app/app.h"
 #include "core/log.h"
+#ifdef _WIN32
 #include "gpu/ext.h"
+#endif
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
 
@@ -833,8 +837,17 @@ void WriteBmp(const CaptureLog& cap, const char* name, const std::vector<uint8_t
     fclose(f);
 }
 
+#ifndef _WIN32
+// LOCAL (ETM): Linux has the Vulkan renderer alone
+app::Renderer Renderer(app::Renderer) { return app::Renderer::Vulkan; }
+#else
 app::Renderer Renderer(app::Renderer setting) { return g_extension ? app::Renderer::D3D12 : setting; }
+#endif
 
+#ifndef _WIN32
+std::unique_ptr<Backend> CreateRenderer(app::Renderer) { return CreateVulkanBackend(); }
+bool D3D12Supported() { return false; }
+#else
 std::unique_ptr<Backend> CreateRenderer(app::Renderer setting) {
     switch (Renderer(setting)) {
         case app::Renderer::D3D11: return CreateD3D11Backend();
@@ -904,5 +917,6 @@ float SdrWhiteNits(HMONITOR mon) {
     }
     return kDefaultPaperNits;
 }
+#endif
 
 }  // namespace gpu

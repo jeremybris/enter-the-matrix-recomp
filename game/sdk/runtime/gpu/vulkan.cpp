@@ -1,5 +1,8 @@
 // The title's Direct3D 8 calls drawn with Vulkan
 #include "gpu/vulkan_api.h"
+#ifndef _WIN32
+#include "linux/vulkan_surface.h"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -188,7 +191,7 @@ uint32_t FormatBytes(DXGI_FORMAT f) {
 VkRect2D Rect(const RECT& r) {
     uint32_t w = uint32_t(std::max<LONG>(r.right - r.left, 0));
     uint32_t h = uint32_t(std::max<LONG>(r.bottom - r.top, 0));
-    return {{r.left, r.top}, {w, h}};
+    return {{int32_t(r.left), int32_t(r.top)}, {w, h}};
 }
 
 bool HasExtension(const std::vector<VkExtensionProperties>& list, const char* name) {
@@ -744,7 +747,9 @@ private:
     bool colorspace_ext_ = false;  // the instance can ask swap chains for HDR10
     // Windows HDR on the window's display: the swap chain is HDR10, SDR encoded as Windows shows it, rather than left
     // to the driver, whose SDR shows darker than Direct3D's
+#ifdef _WIN32
     ComPtr<IDXGIFactory4> factory_;
+#endif
     HMONITOR hdr_mon_ = nullptr;
     bool hdr_display_ = false;
     bool hdr_want_ = false;  // the swap chain was made for a display with Windows HDR on
@@ -847,7 +852,7 @@ bool VulkanBackend::Init(uint32_t width, uint32_t height) {
     guest_h_ = height;
     HWND hwnd = static_cast<HWND>(app::Window());
     if (!LoadVulkan()) {
-        LOGE("vulkan: vulkan-1.dll not found");
+        LOGE("vulkan: the Vulkan loader was not found");
         return false;
     }
     if (!CreateInstance() || !CreateSurface(hwnd) || !PickDevice() || !CreateDevice()) return false;
@@ -931,7 +936,11 @@ bool VulkanBackend::CreateInstance() {
     VkApplicationInfo ai{VK_STRUCTURE_TYPE_APPLICATION_INFO};
     ai.pApplicationName = app::kGame.log;
     ai.apiVersion = VK_API_VERSION_1_3;
+#ifdef _WIN32
     std::vector<const char*> extensions = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME};
+#else
+    std::vector<const char*> extensions = WindowSurfaceExtensions();
+#endif
     uint32_t n = 0;
     vkEnumerateInstanceExtensionProperties(nullptr, &n, nullptr);
     std::vector<VkExtensionProperties> available(n);
@@ -951,11 +960,16 @@ bool VulkanBackend::CreateInstance() {
     return true;
 }
 
-bool VulkanBackend::CreateSurface(HWND hwnd) {
+bool VulkanBackend::CreateSurface([[maybe_unused]] HWND hwnd) {
+#ifndef _WIN32
+    surface_ = CreateWindowSurface(instance_);
+    if (surface_ == VK_NULL_HANDLE) {
+#else
     VkWin32SurfaceCreateInfoKHR si{VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR};
     si.hinstance = GetModuleHandleW(nullptr);
     si.hwnd = hwnd;
     if (vkCreateWin32SurfaceKHR(instance_, &si, nullptr, &surface_) != VK_SUCCESS) {
+#endif
         surface_ = VK_NULL_HANDLE;
         LOGE("vulkan: no surface for the window");
         return false;
@@ -1033,6 +1047,7 @@ bool VulkanBackend::PickDevice() {
         LOGE("vulkan: no device with Vulkan 1.3, push descriptors, geometry shaders and BC textures");
         return false;
     }
+    snprintf(app::g_gpu_name, sizeof(app::g_gpu_name), "%s", props_.deviceName);  // LOCAL (ETM)
     LOGR("Vulkan adapter: %s, driver %08X", props_.deviceName, props_.driverVersion);
     ubo_align_ = std::max<VkDeviceSize>(props_.limits.minUniformBufferOffsetAlignment, 16);
     VkFormatProperties fp;
@@ -2817,6 +2832,7 @@ void VulkanBackend::FinishCapture(const Surface& front) {
 
 // a factory made before Windows HDR was switched no longer tells
 void VulkanBackend::DetectHdr() {
+#ifdef _WIN32  // LOCAL (ETM): on Linux the picture is SDR
     HMONITOR mon = MonitorFromWindow(static_cast<HWND>(app::Window()), MONITOR_DEFAULTTONEAREST);
     if (factory_ && mon == hdr_mon_ && factory_->IsCurrent()) return;
     hdr_mon_ = mon;
@@ -2829,6 +2845,7 @@ void VulkanBackend::DetectHdr() {
     hdr_display_ = found && desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
     paper_nits_ = SdrWhiteNits(mon);
     LOGR("Display HDR: %s, SDR white %.0f nits", hdr_display_ ? "on" : "off", paper_nits_);
+#endif
 }
 
 void VulkanBackend::ResizeSwap() {

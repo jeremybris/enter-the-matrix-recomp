@@ -308,6 +308,38 @@ bool CodeGen::Run() {
         map += F("\nX86_FUNC(__imp__%s) { x86_trap(ctx, 0x%Xu, \"not in this image\"); }\n", FuncName(f).c_str(), f);
         map += F("X86_WEAK_FUNC(%s, __imp__%s)\n", FuncName(f).c_str(), FuncName(f).c_str());
     }
+#ifndef _WIN32
+    // LOCAL (ETM): an ELF executable has no import library: it links jumps through X86CodeSlots, which
+    // cpu/dispatch.cpp fills from the library's X86Bodies once that is loaded. A function's own name is weak there, so
+    // that an override wins. X86BodiesId tells that both lists are the same.
+    std::vector<uint32_t> bodies = funcs;
+    bodies.insert(bodies.end(), absent.begin(), absent.end());
+    uint64_t id = 0xCBF29CE484222325ull;
+    std::string stubs = "// calls from the executable into the game code library\n";
+    std::string list = "{\n    _Z*x86_*;\n";
+    std::string table = "\nextern \"C\" X86_HOST_EXPORT X86Func* const X86Bodies[] = {\n", bodies_declared = "\n";
+    stubs += "__asm__(\".text\\n\"\n";
+    for (size_t i = 0; i < bodies.size(); i++) {
+        std::string name = FuncName(bodies[i]);
+        for (char c : name + ";") id = (id ^ uint8_t(c)) * 0x100000001B3ull;
+        stubs += F("\".globl __imp__%s\\n.hidden __imp__%s\\n.type __imp__%s,@function\\n__imp__%s: jmp *X86CodeSlots+%zu(%%rip)\\n\"\n",
+                   name.c_str(), name.c_str(), name.c_str(), name.c_str(), i * 8);
+        stubs += F("\".weak %s\\n.type %s,@function\\n.set %s, __imp__%s\\n\"\n", name.c_str(), name.c_str(), name.c_str(),
+                   name.c_str());
+        list += F("    %s;\n", name.c_str());
+        table += F("\t__imp__%s,\n", name.c_str());
+        bodies_declared += F("X86_EXTERN_FUNC(__imp__%s);\n", name.c_str());
+    }
+    stubs += F("\".globl X86CodeSlots\\n.hidden X86CodeSlots\\n.bss\\n.balign 8\\nX86CodeSlots: .skip %zu\\n.text\\n\");\n",
+               bodies.size() * 8);
+    stubs += F("extern \"C\" const unsigned long X86CodeSlotCount = %zu, X86CodeSlotsId = 0x%llXull;\n", bodies.size(),
+               static_cast<unsigned long long>(id));
+    for (auto& [name, returns] : hooks) list += F("    _Z%zu%sR10X86ContextPh;\n", name.size(), name.c_str());
+    WriteIfChanged(out_ / "x86_stubs.cpp", stubs);
+    WriteIfChanged(out_ / "exports.list", list + "};\n");
+    map += bodies_declared + table + "};\n";
+    map += F("extern \"C\" X86_HOST_EXPORT const uint64_t X86BodiesId = 0x%llXull;\n", static_cast<unsigned long long>(id));
+#endif
     WriteIfChanged(out_ / "x86_func_mapping.cpp", map);
 
     // the game code DLL exports its tables and each recompiled body (one name a function: PE allows 65535); the

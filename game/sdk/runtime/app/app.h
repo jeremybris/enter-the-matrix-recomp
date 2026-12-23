@@ -34,6 +34,7 @@ inline constexpr uint32_t kFpsCapRefresh = 1;  // fps_cap: the monitor's refresh
 // what draws the frame
 enum class Renderer : uint32_t { D3D11, D3D12, Vulkan };
 inline std::atomic<Renderer> g_renderer{};  // LOCAL (ETM): the one that is running; the setting is for the next start
+inline char g_gpu_name[256] = {};  // LOCAL (ETM): the one the Vulkan renderer picked
 inline const char* RendererName(Renderer r) {
     if (r == Renderer::D3D11) return "Direct3D 11";
     return r == Renderer::Vulkan ? "Vulkan" : "Direct3D 12";
@@ -120,6 +121,8 @@ std::filesystem::path GameFolderOf(const std::filesystem::path& path);
 bool ReadGame(const std::filesystem::path& path, GameFiles& game);
 // `file` (a path on the disc) is the xbe, and ReadGame's copy of it starts its SHA-1 with these 8 bytes
 bool GameXbeIs(const std::filesystem::path& path, std::string_view file, uint64_t sha_head);
+// LOCAL (ETM): a file of an extracted game, whatever its case where file names have one; as asked for when missing
+std::filesystem::path GameFile(const std::filesystem::path& dir, const char* name);
 std::string PathText(const std::filesystem::path& path);                  // UTF-8
 GameProbe CheckGamePath(const std::filesystem::path& path);  // one image, folder or default.xbe
 GameProbe ProbeGame();                                       // what would start now

@@ -11,7 +11,12 @@
 #define VK_NO_PROTOTYPES
 #endif
 #include <vulkan/vulkan.h>
+#ifdef _WIN32
 #include <vulkan/vulkan_win32.h>
+#define VK_WINDOW_FUNCTIONS(X) X(vkCreateWin32SurfaceKHR)
+#else
+#define VK_WINDOW_FUNCTIONS(X)  // LOCAL (ETM): SDL makes the surface
+#endif
 
 namespace gpu {
 
@@ -32,7 +37,7 @@ namespace gpu {
     X(vkEnumerateDeviceExtensionProperties)        \
     X(vkCreateDevice)                              \
     X(vkGetDeviceProcAddr)                         \
-    X(vkCreateWin32SurfaceKHR)                     \
+    VK_WINDOW_FUNCTIONS(X)                         \
     X(vkDestroySurfaceKHR)                         \
     X(vkGetPhysicalDeviceSurfaceSupportKHR)        \
     X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR)   \

@@ -7,7 +7,11 @@
 #include "kernel/kernel.h"
 
 #define WIN32_LEAN_AND_MEAN
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <pthread.h>
+#endif
 
 namespace kernel {
 
@@ -77,6 +81,32 @@ void MarkExited(Thread& t, uint32_t code) {
     SignalChanged();
 }
 
+#ifndef _WIN32
+// LOCAL (ETM): Linux
+void NameHostThread(const char* name) {
+    pthread_setname_np(pthread_self(), std::string(name).substr(0, 15).c_str());
+}
+
+// recompiled code nests host frames as deep as the guest's calls, give it room
+void Spawn(std::function<void()> fn) {
+    auto* f = new std::function<void()>(std::move(fn));
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 64u << 20);
+    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    pthread_t thread;
+    auto entry = [](void* p) -> void* {
+        std::unique_ptr<std::function<void()>> g(static_cast<std::function<void()>*>(p));
+        (*g)();
+        return nullptr;
+    };
+    if (int e = pthread_create(&thread, &attr, entry, f)) {
+        LOGE("thread: not started (%s)", std::strerror(e));
+        delete f;
+    }
+    pthread_attr_destroy(&attr);
+}
+#else
 void NameHostThread(const char* name) {
     wchar_t w[64];
     size_t i = 0;
@@ -98,6 +128,7 @@ void Spawn(std::function<void()> fn) {
     HANDLE h = ::CreateThread(nullptr, 64u << 20, entry, f, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
     if (h) ::CloseHandle(h);
 }
+#endif
 
 }  // namespace
 
@@ -185,7 +216,11 @@ void ExitThread(uint32_t code) {
         Unregister(t);
     }
     t_current.reset();
+#ifdef _WIN32
     ::ExitThread(code);
+#else
+    pthread_exit(nullptr);
+#endif
 }
 
 void Resume(Thread& t) {

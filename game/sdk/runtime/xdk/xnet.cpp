@@ -188,7 +188,7 @@ bool Wait(SOCKET s, bool write, int ms) {
     FD_ZERO(&f);
     FD_SET(s, &f);
     timeval tv{ms / 1000, (ms % 1000) * 1000};
-    return ::select(0, write ? nullptr : &f, write ? &f : nullptr, nullptr, &tv) > 0;
+    return ::select(FD_SETSIZE, write ? nullptr : &f, write ? &f : nullptr, nullptr, &tv) > 0;
 }
 
 std::vector<Span> Spans(uint32_t bufs, uint32_t count) {
@@ -305,19 +305,25 @@ void Pump() {
     for (;;) {
         fd_set set;
         FD_ZERO(&set);
+        uint32_t count = 0;  // LOCAL (ETM): fd_set has a count of its own on Windows only
         {
             std::lock_guard<std::mutex> lock(g_lock);
             for (auto& p : g_pending) {
                 auto it = g_sockets.find(p.sock);
-                if (it != g_sockets.end() && set.fd_count < FD_SETSIZE) FD_SET(it->second.s, &set);
+                if (it == g_sockets.end() || count >= FD_SETSIZE) continue;
+#ifndef _WIN32
+                if (it->second.s >= FD_SETSIZE) continue;
+#endif
+                FD_SET(it->second.s, &set);
+                count++;
             }
         }
-        if (!set.fd_count) {
+        if (!count) {
             Sleep(1);
             continue;
         }
         timeval tv{0, 2000};
-        if (::select(0, &set, nullptr, nullptr, &tv) <= 0) {
+        if (::select(FD_SETSIZE, &set, nullptr, nullptr, &tv) <= 0) {
             Sleep(1);
             continue;
         }
@@ -626,7 +632,7 @@ HLE_STDCALL(select, 5) {
     if (!total) {
         if (ptv) Sleep(DWORD(tv.tv_sec * 1000 + tv.tv_usec / 1000));
     } else {
-        r = ::select(0, guest[0] ? &host[0] : nullptr, guest[1] ? &host[1] : nullptr, guest[2] ? &host[2] : nullptr, ptv);
+        r = ::select(FD_SETSIZE, guest[0] ? &host[0] : nullptr, guest[1] ? &host[1] : nullptr, guest[2] ? &host[2] : nullptr, ptv);
         if (r < 0) return Fail(HostError());
     }
     for (int i = 0; i < 3; i++) {

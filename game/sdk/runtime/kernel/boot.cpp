@@ -5,6 +5,9 @@
 
 #include "app/app.h"
 #include "kernel/kernel.h"
+#ifndef _WIN32
+#include "linux/host.h"
+#endif
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -165,6 +168,7 @@ const char* ImageExe(std::string xbe_path) {
     return nullptr;
 }
 
+#ifdef _WIN32  // LOCAL (ETM): Linux has its own, linux/process.cpp
 std::wstring HandoverEvent(unsigned long process) {
     return L"Local\\" + std::wstring(app::kGame.name) + L"Handover-" + std::to_wstring(process);
 }
@@ -225,9 +229,13 @@ void Relaunch(const char* exe) {
     }
     std::_Exit(0);
 }
+#endif
 
 void Shutdown(int code) {
     LOGR("Exit (%d)", code);
+#ifndef _WIN32
+    app::host::RestoreDisplay();
+#endif
     logx::Flush();
     std::_Exit(code);
 }

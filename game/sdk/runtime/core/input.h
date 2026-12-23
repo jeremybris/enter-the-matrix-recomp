@@ -13,6 +13,9 @@ struct Pad {
 };
 
 void Init();  // window thread, before boot; the game code window starts it earlier
+#ifndef _WIN32
+void Plug(uint32_t id, bool in);  // LOCAL (ETM): a controller came or went (SDL's id), from the window's events
+#endif
 uint16_t HeldOnAnyController();  // face buttons as XINPUT_GAMEPAD_A/B/X/Y masks, GameInfo::pad left out
 // the controller on that port, then GameInfo::pad
 Pad Poll(int port);

@@ -6,7 +6,9 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#ifdef _WIN32
 #include <windows.h>
+#endif
 #include <d3dcommon.h>
 #include <wrl/client.h>
 

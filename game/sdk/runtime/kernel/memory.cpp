@@ -10,7 +10,12 @@
 #include "core/log.h"
 
 #define WIN32_LEAN_AND_MEAN
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 
 namespace mem {
 
@@ -25,6 +30,46 @@ static bool InPhysical(uint32_t va) {
            (va >= kWriteCombineBase && va < kWriteCombineBase + kPhysicalSize);
 }
 
+#ifndef _WIN32
+// LOCAL (ETM): Linux
+static bool Reserve(uint8_t* at, uint64_t size) {
+    return mmap(at, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) == at;
+}
+
+bool Init() {
+    const uint64_t size = 1ull << 32;
+    const int ram = memfd_create("xbox-ram", MFD_CLOEXEC);
+    if (ram < 0 || ftruncate(ram, kPhysicalSize) != 0) {
+        LOGE("memory: no console memory (%s)", std::strerror(errno));
+        return false;
+    }
+    // a fixed base keeps crash logs comparable between runs
+    for (uint64_t hint : {0x100000000ull, 0x200000000ull, 0x300000000ull, 0ull}) {
+        void* p = mmap(reinterpret_cast<void*>(hint), size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+        if (p == MAP_FAILED) continue;
+        uint8_t* b = static_cast<uint8_t*>(p);
+        if (hint && reinterpret_cast<uint64_t>(p) != hint) {  // taken: the kernel chose another place
+            munmap(p, size);
+            continue;
+        }
+        bool ok = true;
+        for (uint32_t window : {kContiguousBase, kWriteCombineBase})
+            ok = ok && mmap(b + window, kPhysicalSize, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, ram, 0) == b + window;
+        if (ok) {
+            g_base = b;
+            break;
+        }
+        munmap(p, size);
+    }
+    close(ram);
+    if (!g_base) {
+        LOGE("memory: could not reserve the 4 GB guest space");
+        return false;
+    }
+    LOGI("memory: guest space at %p", static_cast<void*>(g_base));
+    return true;
+}
+#else
 bool Init() {
     const uint64_t size = 1ull << 32;
     HANDLE ram = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, kPhysicalSize, nullptr);
@@ -57,6 +102,7 @@ bool Init() {
     LOGI("memory: guest space at %p", static_cast<void*>(g_base));
     return true;
 }
+#endif
 
 // page commit map, one byte per 4 KB page
 static std::vector<uint8_t> g_committed(0x100000, 0);
@@ -66,7 +112,12 @@ bool Commit(uint32_t va, uint32_t size) {
     uint32_t first = va & ~(kPage - 1);
     uint64_t end = (uint64_t(va) + size + kPage - 1) & ~uint64_t(kPage - 1);
     std::lock_guard<std::recursive_mutex> lock(g_lock);
-    if (!VirtualAlloc(g_base + first, size_t(end - first), MEM_COMMIT, PAGE_READWRITE)) {
+#ifdef _WIN32
+    bool ok = VirtualAlloc(g_base + first, size_t(end - first), MEM_COMMIT, PAGE_READWRITE) != nullptr;
+#else
+    bool ok = mprotect(g_base + first, size_t(end - first), PROT_READ | PROT_WRITE) == 0;
+#endif
+    if (!ok) {
         LOGE("memory: commit %08X+%X failed", first, uint32_t(end - first));
         return false;
     }
@@ -79,7 +130,11 @@ void Decommit(uint32_t va, uint32_t size) {
     uint32_t first = va & ~(kPage - 1);
     uint64_t end = (uint64_t(va) + size + kPage - 1) & ~uint64_t(kPage - 1);
     std::lock_guard<std::recursive_mutex> lock(g_lock);
+#ifdef _WIN32
     VirtualFree(g_base + first, size_t(end - first), MEM_DECOMMIT);
+#else
+    Reserve(g_base + first, end - first);  // fresh pages: zero when committed again
+#endif
     for (uint64_t p = first; p < end; p += kPage) g_committed[size_t(p >> 12)] = 0;
 }
 

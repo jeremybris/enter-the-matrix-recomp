@@ -310,7 +310,9 @@ void CaptureShaders(CaptureLog& cap, const State& s, const Assembled& a, const D
 void WriteBmp(const CaptureLog& cap, const char* name, const std::vector<uint8_t>& px, uint32_t w, uint32_t h);
 
 // the output showing monitor mon, false when no adapter has it; Windows' SDR brightness there in nits
+#ifdef _WIN32
 bool FindOutput(IDXGIFactory4* factory, HMONITOR mon, DXGI_OUTPUT_DESC1& desc);
 float SdrWhiteNits(HMONITOR mon);
+#endif
 
 }  // namespace gpu
