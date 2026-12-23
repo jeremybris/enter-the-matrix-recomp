@@ -6,7 +6,9 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your copy of Enter the Matrix for the original Xbox, USA (the first release or Rev 1): its disc image (.iso), or the folder extracted from it, with default.xbe.",
+      "label": "Your Enter the Matrix disc image (.iso) for the original Xbox, USA",
+      "help": "The first release or Rev 1, under any name. It is linked into the game's folder, where the game finds it. The folder extracted from the disc, with default.xbe, works too.",
+      "role": "game",
       "formats": [
         {
           "type": "file",
@@ -17,7 +19,8 @@
         {
           "type": "folder"
         }
-      ]
+      ],
+      "into": "."
     }
   ],
   "prepare": {
@@ -34,9 +37,6 @@
   "start": {
     "program": [
       "EnterTheMatrix.exe"
-    ],
-    "args": [
-      "--no-launcher"
     ]
   },
   "saves": [

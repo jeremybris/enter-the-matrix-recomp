@@ -121,8 +121,16 @@ int RunSibling(bool wait) {
     SetEnvironmentVariableW(L"ETM_HANDOVER", L"1");
     STARTUPINFOW si{sizeof si};
     PROCESS_INFORMATION pi{};
+    // its setup lines (progress, a refused file) go where this one's go: RecompLauncher reads them
+    const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE), err = GetStdHandle(STD_ERROR_HANDLE);
+    const bool piped = out && out != INVALID_HANDLE_VALUE && SetHandleInformation(out, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+    if (piped) {
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdOutput = out;
+        if (err && err != INVALID_HANDLE_VALUE && SetHandleInformation(err, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)) si.hStdError = err;
+    }
     LOGR("Game: the %s of the game, starting %ls", kSiblingRelease, kSiblingExe);
-    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, ExeDir().c_str(), &si, &pi)) {
+    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, piped, 0, nullptr, ExeDir().c_str(), &si, &pi)) {
         LOGE("Game: %ls could not be started, error %lu", kSiblingExe, GetLastError());
         SetEnvironmentVariableW(L"ETM_HANDOVER", nullptr);
         return -1;
@@ -151,14 +159,18 @@ std::string Sha1(const std::vector<uint8_t>& data) {
     return hex;
 }
 
-fs::path RememberedGamePath() {
+// as written, whether or not it is still there
+static fs::path ChosenPath() {
     std::ifstream f(ExeDir() / "game_path.txt", std::ios::binary);
     std::string line;
     if (!f || !std::getline(f, line)) return {};
     while (!line.empty() && (line.back() == '\r' || line.back() == '\n' || line.back() == ' ')) line.pop_back();
-    if (line.empty()) return {};
+    return line.empty() ? fs::path{} : fs::u8path(line);
+}
+
+fs::path RememberedGamePath() {
     std::error_code ec;
-    fs::path p = fs::u8path(line);
+    fs::path p = ChosenPath();
     return fs::exists(p, ec) ? p : fs::path{};
 }
 
@@ -283,10 +295,18 @@ GameProbe CheckGamePath(const fs::path& path) {
 }
 
 // LOCAL (ETM): where a copy of the game can be, best first: beside this executable (its files, then every disc image,
-// whatever its name), the one the player chose before, and the assets folder
-static std::vector<fs::path> Places() {
+// whatever its name), the one the player chose before, and the assets folder.
+// RecompLauncher links the player's pick into this folder under its own name and leaves what it put there for an
+// earlier pick. So the copy chosen last comes before the others in the folder, and `chosen` says that it is first.
+static std::vector<fs::path> Places(bool* chosen_first = nullptr) {
     std::vector<fs::path> places;
     std::error_code ec;
+    if (const fs::path chosen = ChosenPath(); LowerExtension(chosen) == L".iso") {
+        if (const fs::path here = ExeDir() / chosen.filename(); fs::is_regular_file(here, ec)) places.push_back(here);
+    } else if (!chosen.empty() && IsGameFolder(chosen) && fs::exists(ExeDir() / IMAGE_XBE, ec)) {
+        places.push_back(chosen);
+    }
+    if (chosen_first) *chosen_first = !places.empty();
     auto folder = [&](const fs::path& dir) {
         if (fs::exists(dir / IMAGE_XBE, ec)) places.push_back(dir);
         std::vector<fs::path> isos;
@@ -296,18 +316,24 @@ static std::vector<fs::path> Places() {
         places.insert(places.end(), isos.begin(), isos.end());
     };
     folder(ExeDir());
+    if (places.size() > 1) places.erase(std::remove(places.begin() + 1, places.end(), places.front()), places.end());
     if (fs::path chosen = RememberedGamePath(); !chosen.empty()) places.push_back(chosen);
     if (fs::path assets = FindAssets(); !assets.empty()) folder(assets);
     return places;
 }
 
-// what the game search would find now, without asking the player anything: this executable's release before the other
+// what the game search would find now, without asking the player anything: this executable's release before the other,
+// unless the player chose the other (EnterTheMatrix.exe only: who starts the other executable wants its release)
 GameProbe ProbeGame() {
-    const std::vector<fs::path> tries = Places();
+    bool chosen_first = false;
+    const std::vector<fs::path> tries = Places(&chosen_first);
+#ifdef ETM_REV0
+    chosen_first = false;
+#endif
     GameProbe other;
     for (const fs::path& t : tries) {
         GameProbe r = CheckGamePath(t);
-        if (r.state == 1) return r;
+        if (r.state == 1 || (r.state == 3 && chosen_first && &t == &tries.front())) return r;
         if (other.state != 3 && r.state > other.state) other = r;
         else if (!other.state && other.detail.empty()) other = r;
     }
