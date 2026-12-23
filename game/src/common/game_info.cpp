@@ -200,7 +200,11 @@ const app::GameInfo app::kGame = {
     .log = "etm",
     .settings = "settings.toml",
     .splash = L"splash",
+#ifdef _WIN32
     .missing = L"Put your disc image of Enter the Matrix (Xbox, USA) in the same folder as EnterTheMatrix.exe. Its name can be anything that ends in .iso.",
+#else
+    .missing = L"Put your disc image of Enter the Matrix (Xbox, USA) in the same folder as EnterTheMatrix. Its name can be anything that ends in .iso.",
+#endif
 #ifdef ETM_REV0
     .images = {{"default.xbe", "EnterTheMatrixRev0"}},
 #else

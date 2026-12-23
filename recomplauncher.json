@@ -23,9 +23,15 @@
       "into": "."
     }
   ],
+  "system": {
+    "linux": {
+      "glibc": "2.35"
+    }
+  },
   "prepare": {
     "program": [
-      "EnterTheMatrix.exe"
+      "EnterTheMatrix.exe",
+      "EnterTheMatrix"
     ],
     "args": [
       "--prepare",
@@ -36,7 +42,8 @@
   },
   "start": {
     "program": [
-      "EnterTheMatrix.exe"
+      "EnterTheMatrix.exe",
+      "EnterTheMatrix"
     ]
   },
   "saves": [
