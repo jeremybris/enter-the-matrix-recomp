@@ -17,7 +17,7 @@ struct Pad;
 namespace app {
 
 // LOCAL (ETM): the port's version, set here only
-inline constexpr const char* kVersion = "0.13.0";
+inline constexpr const char* kVersion = "0.13.1";
 // LOCAL (ETM): the game's presents so far, for the FPS in the window title (title_stats.cpp)
 inline std::atomic<uint64_t> g_frames_presented{0};
 inline std::atomic<uint64_t> g_frames_shown{0};  // LOCAL (ETM): pictures on the screen, the generated ones too (gpu\framegen.cpp)
