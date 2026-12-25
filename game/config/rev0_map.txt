@@ -5,13 +5,18 @@
 # rev1    rev0      how
 0001A44F  0001A63F  in sub_0001A33D
 0001A459  0001A649  in sub_0001A33D
+0001BC20  0001BE10  function (its jump table moved)
 0001C000  =         a number, not an address
 00020000  =         a number, not an address
 00020001  =         a number, not an address
+00024110  000244A0  function
 00040000  =         a number, not an address
 00080000  =         a number, not an address
+000E44E0  000E55B0  function
 000E5320  000E63F0  function
+000E5F10  000E6FE0  function
 000E9D70  000EAD60  function
+0010F9A0  001143C0  function
 0010FE00  001147F0  function
 0010FFF0  001149E0  function
 001101D0  00114BC0  function
@@ -60,13 +65,17 @@
 001332F0  00137720  function
 00134150  00138580  function
 00138890  0013CCA0  function
+0013F390  001437A0  function
 001415EC  001459DC  in sub_00141520
 00141C37  00146027  in sub_00141520
 00141D29  00146119  in sub_00141C80
 00141D32  00146122  in sub_00141C80
 00141D8B  0014617B  in sub_00141C80
+00142210  00146600  function
+00142250  00146640  function
 00142AF0  00146EF0  function
 001450C0  001494C0  function
+00145260  00149660  function
 00145890  00149C90  function
 00148A00  0014CDC0  function
 00148DE0  0014D1A0  function
@@ -77,11 +86,16 @@
 00153380  00157530  called by 3 of 3 matched calls; same code with the front end's fields 4 lower
 001550D0  00159400  function; one front end field 4 lower
 00155155  00159485  in sub_001550D0
+00156740  0015A910  function
 00157A40  0015BD00  Options screen's update, holds the mapped call at 0x157B9A; fields 4 lower
 00157B9F  0015BE78  Options builder, after its Select: found by the call and the code before it
 00158450  0015CAA0  function; front end fields 4 lower, screen numbers one lower
 00159440  00160A50  function
 00159B50  00161160  function
+0015A290  001618A0  function
+00164850  0016BD90  function
+001656E0  0016CC20  function
+00173D60  0017B150  function
 00177D00  0017F0D0  function
 00178500  0017F8D0  function
 00179160  00180530  function
@@ -100,12 +114,15 @@
 00194E6C  0019C23C  in sub_00194D80
 00198940  0019FD10  function
 00199259  001A0629  in sub_00199110
+001A5C70  001AD040  function
+001AF900  001B6CD0  function
 001B4FD8  001BC3A8  in sub_001B4FB0
 001B4FDA  001BC3AA  in sub_001B4FB0
 001B7950  001BED20  function
 001B7BE0  001BEFB0  function
 001B87DC  001C39E0  aligned by instructions in sub_001B8220 (0x1C3430), changed code
 001B8ADF  001C3CE3  target of the je at 0x1B87DF / 0x1C39E3
+001B9B60  001C2250  function
 001B9FF0  001C26E0  in sub_001B9B60
 001B9FF5  001C26E5  in sub_001B9B60
 001BE9F0  001C7B20  function
@@ -128,7 +145,9 @@
 001CE39D  001D77ED  in sub_001CE2F0
 001CE3C5  001D7815  in sub_001CE2F0
 001CE3D4  001D7824  in sub_001CE2F0
+001D6CC0  001E0160  function
 001D88A0  001E1D40  function; only the jump table after it differs
+001EF760  001F8C20  function
 001FA1A0  00203680  function
 001FACB0  00204190  function; one call with one argument less
 00200000  002094C0  function
@@ -363,6 +382,7 @@
 00329390  00332358  the string "d:\movies\bandai.vid" (the one before it is named by 7 of 7 instructions)
 0032D244  003369D4  named by 27 of 27 matched instructions
 0032DFC8  00337748  named by 1 of 1 matched instructions
+0032E160  003378E0  the text "taxicab"
 00335560  0033F3E0  named by 2 of 2 matched instructions
 0033556C  0033F3EC  named by 2 of 2 matched instructions
 003396FC  0034354C  named by 3 of 3 matched instructions
@@ -371,6 +391,7 @@
 00339BE0  00343A28  the instructions using its neighbours pair up one for one
 0033BF10  00345D58  named by 4 of 4 matched instructions
 0033D734  0034757C  named by 3 of 3 matched instructions
+0035AD8C  003608CC  named by 6 of 6 matched instructions
 003699E8  00381980  named by 9 of 9 matched instructions
 003699EC  00381984  named by 7 of 7 matched instructions
 003699F4  0038198C  named by 4 of 4 matched instructions
@@ -389,6 +410,7 @@
 00375AC8  0038DA60  named by 3 of 3 matched instructions
 003763CC  0038E364  named by 2 of 2 matched instructions
 00376430  0038E3C8  named by 23 of 23 matched instructions
+0037643C  0038E3D4  named by 13 of 13 matched instructions
 0037649C  0038E434  named by 50 of 50 matched instructions
 003764AC  0038E444  named by 9 of 9 matched instructions
 003764B0  0038E448  named by 7 of 7 matched instructions
@@ -434,6 +456,8 @@
 0037C780  00394718  named by 5 of 5 matched instructions
 0037C820  003947B8  named by 23 of 23 matched instructions
 0037C828  003947C0  named by 4 of 4 matched instructions
+00386158  003A76D8  named by 9 of 9 matched instructions
+00386164  003A76E4  named by 3 of 3 matched instructions
 00386480  003A7A00  named by 2 of 2 matched instructions
 00386808  003A7D88  nothing names it: found in the running first release (the old port's map)
 0038730C  003A9F0C  named by 4 of 4 matched instructions

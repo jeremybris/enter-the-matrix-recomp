@@ -154,7 +154,21 @@ bool EtmTitleScreen() {
 X86_FUNC(sub_00148DE0) {
     const uint32_t table = ctx.ecx;
     if (kernel::R32(ctx.esp) == kTitlePromptCall && kernel::R32(ctx.esp + 4) == kTitlePromptText) g_title_prompt_at = NowMs();
+    const uint32_t id = kernel::R32(ctx.esp + 4);
     __imp__sub_00148DE0(ctx, base);
+    // the hacking system's help for CHEAT, which opens the cheat page now (recomp_menu.cpp)
+    if (id == 80 && ctx.eax) {
+        std::u16string s;
+        for (uint32_t va = ctx.eax; s.size() < 128; va += 2) {
+            const char16_t c = char16_t(kernel::R16(va));
+            if (!c) break;
+            s += c;
+        }
+        if (s == u"CHEAT: To enter a cheat code.\nUsage: CHEAT <cheat code>") {
+            if (const uint32_t va = GuestCopy(u"CHEAT: To switch cheats on and off.\nUsage: CHEAT")) ctx.eax = va;
+            return;
+        }
+    }
 
     static const char* off = std::getenv("ETM_BUTTON_PROMPTS");
     if (off && !std::strcmp(off, "0")) return;

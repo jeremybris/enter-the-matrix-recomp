@@ -4,7 +4,7 @@
 //   static app::launcher::RegisterRow r1("Audio", app::launcher::Steps("Music volume", &etm_music, app::launcher::Range(0, 100, 10),
 //                                                                     app::launcher::Percent, "How loud the music is."));
 //
-// Pages by name: Display, Graphics, Controls, Audio, Game, Language, Saves, About (shown in that order, empty ones hidden);
+// Pages by name: Display, Graphics, Controls, Audio, Game, Cheats, Mods, Language, Saves, About (shown in that order, empty ones hidden);
 // any other name makes a new page before About. The row's value must outlive the menu (a global or a static).
 // Nothing here draws: src/game/recomp_menu.cpp does, with the game's own menu code.
 #pragma once

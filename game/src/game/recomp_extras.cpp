@@ -28,7 +28,12 @@
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
 
+X86_EXTERN_FUNC(__imp__sub_0013F390);
+
 void EtmRecompMenuTick();  // recomp_menu.cpp
+void EtmCheatsSync();      // cheats.cpp
+bool EtmPlaying();         // keyboard.cpp
+extern bool etm_cheat_turbo;  // cheats.cpp
 
 bool etm_shot_rumble = true;
 bool etm_hdr_highlights = false;   // sdk/runtime/gpu/vulkan.cpp
@@ -38,6 +43,7 @@ uint32_t etm_hdr_peak = 1000;      // nits
 namespace {
 constexpr uint32_t kPlayerActor = 0x386808, kActorWeapon = 0x3E8, kWeaponRounds = 0x60;
 constexpr uint32_t kInterval = 0x33D734, kNominal = 0x376430, kBlanks = 0x38730C, kLast = 0x3874C0;
+constexpr uint32_t kMeasured = 0x37643C;  // the rate the last frame had
 constexpr uint32_t kNoLimit = 999;
 
 bool Pointer(uint32_t p) { return p >= 0x10000 && p < 0x03FFF000 && !(p & 3); }
@@ -171,7 +177,28 @@ bool EtmFrameTick() {
     ShotRumble();
     FpsScript(std::chrono::steady_clock::now());
     EtmRecompMenuTick();
+    EtmCheatsSync();
     return GameFrameRate();
+}
+
+// How many steps the world takes this frame, cdecl (first frame, out: rounds): 60 / the rate. Turbo cheat: told of half the
+// rate, here only, it answers what it does at half the frames, so the world goes twice as far. (The rate itself must stay:
+// below 31 the main loop waits for a frame of 1/30 s, 0x14053F.)
+X86_FUNC(sub_0013F390) {
+    if (!etm_cheat_turbo || !EtmPlaying()) return __imp__sub_0013F390(ctx, base);
+    const uint32_t at[2] = {kNominal, kMeasured};
+    uint32_t own[2];
+    for (int i = 0; i < 2; i++) {
+        own[i] = kernel::R32(at[i]);
+        float rate;
+        std::memcpy(&rate, &own[i], 4);
+        rate /= 2;
+        uint32_t half;
+        std::memcpy(&half, &rate, 4);
+        kernel::W32(at[i], half);
+    }
+    __imp__sub_0013F390(ctx, base);
+    for (int i = 0; i < 2; i++) kernel::W32(at[i], own[i]);
 }
 
 namespace {

@@ -82,7 +82,9 @@ static void EtmErrUi() {
 }
 // src/game/unlock_all.cpp (LOCAL ETM): finished saves + hacking files, research/savefile.md
 extern bool etm_unlock_hacking;
-extern bool etm_cheat_health, etm_cheat_focus, etm_cheat_ammo;  // LOCAL (ETM): cheats.cpp
+extern bool etm_cheat_health, etm_cheat_focus, etm_cheat_ammo, etm_cheat_weapons, etm_cheat_fast_focus, etm_cheat_invisible,
+    etm_cheat_silent, etm_cheat_turbo, etm_cheat_gravity, etm_cheat_logos, etm_cheat_taxi, etm_cheat_fighting,
+    etm_cheat_bonus;  // LOCAL (ETM): cheats.cpp
 bool etm_unlock_toast(std::string& text, float& age);
 static void EtmUnlockUi() {
     std::string t; float age;
@@ -164,6 +166,16 @@ static std::vector<app::Option> EtmOptions() {
                 {"cheat_infinite_health", &etm_cheat_health, nullptr},  // LOCAL (ETM): research/cheats.md
                 {"cheat_infinite_focus", &etm_cheat_focus, nullptr},
                 {"cheat_infinite_ammo", &etm_cheat_ammo, nullptr},
+                {"cheat_all_weapons", &etm_cheat_weapons, nullptr},
+                {"cheat_fast_focus", &etm_cheat_fast_focus, nullptr},
+                {"cheat_invisibility", &etm_cheat_invisible, nullptr},
+                {"cheat_silent", &etm_cheat_silent, nullptr},
+                {"cheat_turbo", &etm_cheat_turbo, nullptr},
+                {"cheat_low_gravity", &etm_cheat_gravity, nullptr},
+                {"cheat_fast_logos", &etm_cheat_logos, nullptr},
+                {"cheat_taxi", &etm_cheat_taxi, nullptr},
+                {"cheat_multiplayer", &etm_cheat_fighting, nullptr},
+                {"cheat_bonus_level", &etm_cheat_bonus, nullptr},
                 {"unlock_hacking", &etm_unlock_hacking, nullptr},  // LOCAL (ETM): research/savefile.md
                 {"shadow_casters", nullptr, &etm_shadow_casters},  // LOCAL (ETM): issue #9, these four were never saved
                 {"aim_smoothing", nullptr, &etm_aim_smoothing},

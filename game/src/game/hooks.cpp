@@ -5,12 +5,15 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <thread>
 
 #include "cpu/x86_ops.h"
 #include "kernel/kernel.h"
 
 X86_EXTERN_FUNC(__imp__sub_001FACB0);
+X86_EXTERN_FUNC(__imp__sub_0010F9A0);
+X86_EXTERN_FUNC(__imp__sub_00156740);
 bool EtmFrameTick();  // LOCAL (ETM): recomp_extras.cpp
 
 extern thread_local bool g_etm_no_vblank_wait;
@@ -47,6 +50,32 @@ HLE_STDCALL(D3DDevice_IsBusy, 0) {
     // the section is not held here; without this the title's Sleep(0) loop spins a core
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
     return 1;
+}
+
+// The front end [0x37C820] is freed on the way into a level (0x156740), and only then forgotten, while the loading
+// screen's thread still asks it things (0x111D94). Freed memory is really gone here, so that crashed now and then. From
+// before the free, the answer is what the loading screen makes of no front end.
+namespace {
+std::mutex g_front_end_lock;
+bool g_front_end_closing = false;
+}
+
+X86_FUNC(sub_00156740) {
+    {
+        std::lock_guard lock(g_front_end_lock);
+        g_front_end_closing = true;
+    }
+    __imp__sub_00156740(ctx, base);
+    std::lock_guard lock(g_front_end_lock);
+    g_front_end_closing = false;
+}
+
+// thiscall (front end + 0xC94): [ecx + 0x5478]
+X86_FUNC(sub_0010F9A0) {
+    std::lock_guard lock(g_front_end_lock);
+    if (!g_front_end_closing && kernel::R32(0x37C820) + 0xC94 == ctx.ecx) return __imp__sub_0010F9A0(ctx, base);
+    ctx.eax = 1;
+    ctx.esp += 4;
 }
 
 // Flip: waits [0x33D734] vertical blanks since the last one, then swaps. On the loading screen's thread that wait is

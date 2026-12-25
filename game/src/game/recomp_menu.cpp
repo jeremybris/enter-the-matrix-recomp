@@ -11,6 +11,11 @@
 // 0x12DF70 updates it (and leaves on Start), 0x12DEE0 draws it once [HUD + 0xAA8], its fade, is at 180. The first page's
 // rows are 31 apart from y 170. It has 5 rows, 4 in one language, 2 in co-op; ours comes after them.
 //
+// Hacking: 0x173D60 (thiscall, no arguments) runs and draws the hacking system, 0x15A290 (thiscall, text id) prints a
+// text: 80 is what CHEAT and CHEAT.EXE answer without a code, 0x1656E0 (thiscall) runs CHEAT with one. Either opens the
+// Cheats page alone, in place of the system's screen; back leads to its prompt. The system has an action table of its own
+// and keeps the menus' at + 0xD20.
+//
 // F1 opens the pages from play (it presses Start) and from the pause menu and the Options screen, and closes them.
 #include <algorithm>
 #include <atomic>
@@ -31,6 +36,8 @@ X86_EXTERN_FUNC(__imp__sub_00148A00);
 X86_EXTERN_FUNC(__imp__sub_00157A40);
 X86_EXTERN_FUNC(__imp__sub_0012DF70);
 X86_EXTERN_FUNC(__imp__sub_0012DEE0);
+X86_EXTERN_FUNC(__imp__sub_00173D60);
+X86_EXTERN_FUNC(__imp__sub_0015A290);
 
 void EtmToast(const std::string& text);  // shortcuts.cpp
 bool EtmPlaying();                       // keyboard.cpp
@@ -53,7 +60,7 @@ constexpr char16_t kLabel[] = u"Recomp";
 // the page's place on the game's 640 x 480 screen; the button bar starts at 377
 constexpr int kLeft = 66, kValue = 340, kTop = 74, kStep = 24, kRows = 10, kHelpTop = 322, kWidth = 508;
 
-enum class Where { None, Options, Pause };
+enum class Where { None, Options, Pause, Hacking };
 struct Menu {
     Where where = Where::None;
     std::vector<Page> pages;
@@ -64,6 +71,8 @@ struct Menu {
     double repeat = 0;
 } g_menu;
 std::atomic<bool> g_f1{false};
+uint32_t g_hacking = 0;      // the hacking system's object while its CHEAT page is open
+double g_hacking_seen = 0;   // when it last ran
 double g_open_pause = 0;  // until this time, a pause menu that comes up opens on our pages
 
 double Now() {
@@ -94,9 +103,20 @@ void BackSound(X86Context& ctx) { Sound(ctx, 0x359); }
 // what the game's menus ask for, by its numbers; the table at 0x3736F0 has the action of each of its 25 buttons and
 // stick directions, so more than one can do the same
 enum Action : uint32_t { kUp, kDown, kLess, kMore, kAccept, kPauseBack, kOptionsBack };
-constexpr uint32_t kActions = 0x3736F0, kButtons = 25, kStart = 1;
+constexpr uint32_t kActions = 0x3736F0, kButtons = 25, kStart = 1, kB = 6;
 
+bool ButtonPressed(X86Context& ctx, uint32_t button) {
+    return (Call(ctx, 0x112680, {button}, Call(ctx, 0x1127C0, {0, 0})) & 0xFF) != 0;
+}
+uint32_t ActionOf(uint32_t button) {
+    return kernel::R32((g_menu.where == Where::Hacking ? g_hacking + 0xD20 : kActions) + button * 4);
+}
 bool Pressed(X86Context& ctx, Action action) {
+    if (g_menu.where == Where::Hacking) {
+        for (uint32_t i = 0; i < kButtons; i++)
+            if (ActionOf(i) == action && ButtonPressed(ctx, i)) return true;
+        return false;
+    }
     return (Call(ctx, 0x112850, {action}, Call(ctx, 0x1127C0, {0, 0})) & 0xFF) != 0;
 }
 bool ButtonHeld(X86Context& ctx, uint32_t button) {
@@ -104,17 +124,18 @@ bool ButtonHeld(X86Context& ctx, uint32_t button) {
 }
 bool Held(X86Context& ctx, Action action) {
     for (uint32_t i = 0; i < kButtons; i++)
-        if (kernel::R32(kActions + i * 4) == action && ButtonHeld(ctx, i)) return true;
+        if (ActionOf(i) == action && ButtonHeld(ctx, i)) return true;
     // the left stick, which the table can leave out
     return action <= kMore && ButtonHeld(ctx, action == kUp ? 16 : action == kMore ? 17 : action == kDown ? 18 : 19);
 }
-bool BackPressed(X86Context& ctx) { return Pressed(ctx, g_menu.where == Where::Pause ? kPauseBack : kOptionsBack); }
-bool StartPressed(X86Context& ctx) {
-    return (Call(ctx, 0x112680, {kStart}, Call(ctx, 0x1127C0, {0, 0})) & 0xFF) != 0;
+bool BackPressed(X86Context& ctx) {
+    if (g_menu.where == Where::Hacking && ButtonPressed(ctx, kB)) return true;  // no back in the table it keeps
+    return Pressed(ctx, g_menu.where == Where::Pause ? kPauseBack : kOptionsBack);
 }
+bool StartPressed(X86Context& ctx) { return ButtonPressed(ctx, kStart); }
 
 uint32_t Font() {
-    if (g_menu.where == Where::Options) {
+    if (g_menu.where != Where::Pause) {
         const uint32_t fe = kernel::R32(kFrontEnd);
         return fe && kernel::R32(fe + 0x74) ? fe + 0x2C : kernel::R32(0x376788);
     }
@@ -198,7 +219,10 @@ void Open(Where where) {
     g_menu = Menu{};
     g_menu.where = where;
     g_menu.pages = app::launcher::Pages();
-    LOGR("etm: Recomp settings opened from the %s", where == Where::Pause ? "pause menu" : "Options screen");
+    if (where == Where::Hacking)
+        for (size_t i = 0; i < g_menu.pages.size(); i++)
+            if (g_menu.pages[i].name == "Cheats") g_menu.page = int(i);
+    LOGR("etm: Recomp settings opened from the %s", where == Where::Pause ? "pause menu" : where == Where::Hacking ? "hacking system" : "Options screen");
 }
 
 void Close() {
@@ -266,6 +290,7 @@ void Update(X86Context& ctx) {
     }
     if (BackPressed(ctx)) {
         BackSound(ctx);
+        if (m.where == Where::Hacking) return Close();
         app::launcher::Finish();
         m.page = -1;
     }
@@ -274,7 +299,7 @@ void Update(X86Context& ctx) {
 void Draw(X86Context& ctx) {
     Menu& m = g_menu;
     const bool pause = m.where == Where::Pause;
-    const std::string title = m.page < 0 ? "Recomp" : "Recomp: " + m.pages[size_t(m.page)].name;
+    const std::string title = m.page < 0 ? "Recomp" : m.where == Where::Hacking ? "Cheats" : "Recomp: " + m.pages[size_t(m.page)].name;
     if (pause) {  // the panel and title strip of the pause menu's pages (0x12C060)
         Box(ctx, 48, 40, 544, 383, 128, 1, 1, 1);
         CallAt(ctx, 0x376764, {0, 32, 0, 255, 0});
@@ -364,6 +389,7 @@ void EtmRecompMenuTick() {
     const uint32_t fe = kernel::R32(0x376550) == 1 ? kernel::R32(kFrontEnd) : 0;
     const bool options = fe && Read(fe, 0x20) == kOptionsScreen && Read(fe, 0x24) == 1;
     const bool paused = kernel::R32(kPause) != 0;
+    if (g_menu.where == Where::Hacking && Now() - g_hacking_seen > 1) Close();
     if (g_menu.where == Where::Options ? !options : g_menu.where == Where::Pause && !paused) Close();
     if (!g_f1.exchange(false) || app::launcher::Listening()) return;
     if (g_menu.where != Where::None) Close();
@@ -462,4 +488,32 @@ X86_FUNC(sub_0012DEE0) {
         g_menu.where = Where::None;
     }
     Call(ctx, 0x216D60, {0, 0xFFFFFFFFu, 0xFFFFFFFFu, 0, 1}, kernel::R32(0x39AD00));  // as the first page's own drawing ends
+}
+
+// CHEAT with a code: the page, and the system back at its prompt (0x164850) behind it
+X86_FUNC(sub_001656E0) {
+    g_hacking = ctx.ecx;
+    g_hacking_seen = Now();
+    Call(ctx, 0x164850, {}, g_hacking);
+    Open(Where::Hacking);
+    ctx.esp += 4;
+}
+
+// CHEAT without one: the page instead of the text; the prompt follows by itself
+X86_FUNC(sub_0015A290) {
+    if (kernel::R32(ctx.esp + 4) != 80) return __imp__sub_0015A290(ctx, base);
+    g_hacking = ctx.ecx;
+    g_hacking_seen = Now();
+    Open(Where::Hacking);
+    ctx.esp += 8;
+}
+
+X86_FUNC(sub_00173D60) {
+    if (g_menu.where != Where::Hacking || ctx.ecx != g_hacking) return __imp__sub_00173D60(ctx, base);
+    g_hacking_seen = Now();
+    Call(ctx, 0x14BBC0, {}, 0x339A18);
+    Update(ctx);
+    CallAt(ctx, 0x37676C, {});
+    if (g_menu.where == Where::Hacking) Draw(ctx);
+    ctx.esp += 4;
 }

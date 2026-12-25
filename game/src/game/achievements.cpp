@@ -28,8 +28,7 @@ bool etm_achievements = true;  // for game_info.cpp's option table
 X86_EXTERN_FUNC(__imp__sub_00123B90);
 X86_EXTERN_FUNC(__imp__sub_000E5320);
 
-uint32_t EtmCheatOwnedBits();  // cheats.cpp
-extern bool etm_cheat_health, etm_cheat_focus, etm_cheat_ammo;  // cheats.cpp (LOCAL (ETM): issue #11)
+uint32_t EtmCheatBits();  // cheats.cpp
 namespace {
 // stat slots, addresses proven by the 0x123B90 formatting code
 enum Stat {
@@ -221,12 +220,8 @@ void Evaluate() {
 // movie, 0x14CB0A / 0x1579B0) store 0 there, the Ghost branches a non-zero value. So 0 = Niobe, 1 = Ghost.
 int Character() { return kernel::R32(0x3775A4) ? 1 : 0; }
 
-// [0x376EF0]+0x1E4: cheat bit mask, tested bit by bit by the CHEAT command handler 0x1656E0 (bit 0 = unlimited ammo,
-// also used by fixes.cpp). 0 when the object does not exist yet.
-uint32_t Cheats() {
-    uint32_t o = kernel::R32(0x376EF0);
-    return o ? (kernel::R32(o + 0x1E4) & ~EtmCheatOwnedBits()) : 0;  // our own toggles are not hacking-system cheats
-}
+// the cheats that are on, by the game's bits: the cheat page is the hacking system's CHEAT command now
+uint32_t Cheats() { return EtmCheatBits(); }
 
 // level title for the log: [0x37C828 + L*0x170] = pointer to the UTF-16 Stc text (filled by 0x14A3C0)
 std::string LevelTitle(int level) {
@@ -367,7 +362,7 @@ bool etm_ach_toast(std::string& title, std::string& text, float& age) {
     if (Enabled()) {
         RlStart();
         rl_ach_frame();
-        if (etm_cheat_health || etm_cheat_focus || etm_cheat_ammo) rl_ach_casual("cheats");
+        if (EtmCheatBits()) rl_ach_casual("cheats");
     }
 #endif
     if (Enabled()) TestUnlock();

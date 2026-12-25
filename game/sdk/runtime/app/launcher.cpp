@@ -512,7 +512,7 @@ std::vector<Page> MakePages() {
     Settings& s = Get();
     using namespace launcher;
     std::vector<Page> pages{{"Display", {}}, {"Graphics", {}}, {"Controls", {}}, {"Gamepad", {}}, {"Keyboard", {}}, {"Audio", {}},
-                            {"Game", {}},    {"Mods", {}},     {"Language", {}}, {"Saves", {}}, {"About", {}}};
+                            {"Game", {}},    {"Cheats", {}},   {"Mods", {}},     {"Language", {}}, {"Saves", {}}, {"About", {}}};
     auto at = [&](const char* name) -> std::vector<Row>& {
         for (Page& p : pages)
             if (p.name == name) return p.rows;
@@ -625,7 +625,7 @@ std::vector<Page> MakePages() {
         kb.push_back(Action("Reset keys", "Reset", [] { for (uint32_t& b : etm_key_bind) b = 0; },
                             "Puts every key back where it was."));
     }
-    {  // Mods: what goes past the original game; the cheats add themselves below these (src/game/cheats.cpp)
+    {  // Mods: what goes past the original game
         auto& m = at("Mods");
         Row fg = Toggle("Frame generation", &s.frame_generation,
                         "Draws extra pictures between the game's own, up to your screen's refresh rate. Adds a little input delay. "
