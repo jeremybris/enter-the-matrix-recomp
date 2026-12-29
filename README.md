@@ -21,8 +21,7 @@ time you start.
 - **Windows:** 64-bit Windows and a graphics card with Direct3D 12. Direct3D 11
   and Vulkan work too, without frame generation and the newer effects.
 - **Linux:** a 64-bit (x86-64) system with glibc 2.35 or newer (Ubuntu 22.04 or
-  newer, for example), a graphics driver with Vulkan 1.3, and the packages
-  `clang` and `lld`.
+  newer, for example) and a graphics driver with Vulkan 1.3.
 
 ## Playing on Windows
 
@@ -35,19 +34,11 @@ time you start.
 
 ## Playing on Linux
 
-1. Install the compiler that the first start needs:
-
-   ```bash
-   sudo apt install clang lld       # Debian, Ubuntu, Mint
-   sudo dnf install clang lld       # Fedora
-   sudo pacman -S clang lld         # Arch
-   ```
-
-2. Download the Linux `.tar.gz` from the
+1. Download the Linux `.tar.gz` from the
    [Releases page](https://github.com/jeremybris/enter-the-matrix-recomp/releases/latest)
    and extract it to a folder you can write to.
-3. Put your `.iso` in that folder, under any name.
-4. Start `./EnterTheMatrix`. The first start builds the game code, then the
+2. Put your `.iso` in that folder, under any name.
+3. Start `./EnterTheMatrix`. The first start builds the game code, then the
    game starts by itself.
 
 It draws with Vulkan and runs on X11 and Wayland. Frame generation and the
