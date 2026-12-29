@@ -15,8 +15,6 @@
 
 namespace app {
 
-namespace {
-
 std::string OsVersion() {
     std::string name = "Linux";
     std::ifstream f("/etc/os-release");
@@ -29,6 +27,8 @@ std::string OsVersion() {
     if (uname(&u) == 0) name += std::string(", kernel ") + u.release;
     return name;
 }
+
+namespace {
 
 std::string CpuName() {
     unsigned r[4] = {};

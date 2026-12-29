@@ -17,7 +17,7 @@ struct Pad;
 namespace app {
 
 // LOCAL (ETM): the port's version, set here only
-inline constexpr const char* kVersion = "0.14.1";
+inline constexpr const char* kVersion = "0.14.2";
 // LOCAL (ETM): the game's presents so far, for the FPS in the window title (title_stats.cpp)
 inline std::atomic<uint64_t> g_frames_presented{0};
 inline std::atomic<uint64_t> g_frames_shown{0};  // LOCAL (ETM): pictures on the screen, the generated ones too (gpu\framegen.cpp)
@@ -76,6 +76,7 @@ void Save();
 void SaveFlag(const char* key, bool value);  // LOCAL (ETM): this one key in the settings file, the rest as it is there
 void LogSettings();  // every setting, as the settings file has them
 void LogSystem();    // the machine and the settings, at a run's start
+std::string OsVersion();
 void ApplyDisplay();  // any thread
 struct Mode {
     uint32_t width, height;

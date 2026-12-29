@@ -201,12 +201,17 @@ void Begin(const fs::path& path, bool integrity, bool remember) {
     }
     g_cancel = false;
     CancelGameCode(false);
+    LOGR("game setup: version %s, %s, in %s", kVersion, OsVersion().c_str(), PathText(ExeDir()).c_str());
     g_thread = std::thread([=] {
         SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);  // no sleep while it works
         const bool ok = Run(path, integrity, remember);
         SetThreadExecutionState(ES_CONTINUOUS);
         LOGR("game setup: %s", ok ? "ready" : g_cancel ? "stopped" : "not ready");
         std::lock_guard lock(g_lock);
+        // the reason is on the screen; a report comes with the log alone
+        if (!ok && !g_cancel)
+            for (const Line* line : {&g_state.file, &g_state.integrity, &g_state.prepare})
+                if (line->mark == Mark::Failed) LOGE("game setup: %s", line->text.c_str());
         g_state.busy = false;
         g_state.ready = ok;
     });

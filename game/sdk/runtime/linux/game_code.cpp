@@ -93,9 +93,19 @@ bool RecordFailure(const std::string& what) {
     return false;
 }
 
-// a program in the compiler folder, else on the PATH under its plain name or with a version
+// the clang and ld.lld that come with the release, in bin, with the libraries they need in lib
+fs::path BundledTools() { return CompilerDir() / "llvm"; }
+
+// a file of the release that can be started; one whose permission got lost in unpacking gets it back
+bool Runs(const fs::path& file) {
+    if (access(file.c_str(), X_OK) == 0) return true;
+    return chmod(file.c_str(), 0755) == 0 && access(file.c_str(), X_OK) == 0;
+}
+
+// a program that came with the release, else on the PATH under its plain name or with a version
 fs::path FindTool(const std::string& name) {
-    if (access((CompilerDir() / name).c_str(), X_OK) == 0) return CompilerDir() / name;
+    for (const fs::path& own : {BundledTools() / "bin" / name, CompilerDir() / name})
+        if (Runs(own)) return own;
     std::vector<std::string> names{name};
     for (int v = kNewestClang; v >= kOldestClang; v--) names.push_back(name + "-" + std::to_string(v));
     const char* env = std::getenv("PATH");
@@ -249,9 +259,18 @@ public:
 
     // 0 when it did not start; its output goes to logs/compile.log
     pid_t Start(const std::vector<std::string>& command, const fs::path& dir) {
-        std::vector<char*> argv;
+        std::vector<char*> argv, envp;
         for (const std::string& a : command) argv.push_back(const_cast<char*>(a.c_str()));
         argv.push_back(nullptr);
+        // the release's own compiler uses its own libraries, not those a launcher or Steam put in the way
+        const bool bundled = command[0].starts_with(BundledTools().string() + "/");
+        std::string libraries = "LD_LIBRARY_PATH=" + (BundledTools() / "lib").string();
+        for (char** e = environ; *e; e++) {
+            const std::string_view v = *e;
+            if (!bundled || !(v.starts_with("LD_LIBRARY_PATH=") || v.starts_with("LD_PRELOAD="))) envp.push_back(*e);
+        }
+        if (bundled) envp.push_back(libraries.data());
+        envp.push_back(nullptr);
         const std::string at = dir.string();
         const pid_t pid = fork();
         if (pid == 0) {
@@ -264,7 +283,7 @@ public:
                 dup2(log_, 2);
             }
             if (chdir(at.c_str()) != 0) _exit(126);
-            execv(argv[0], argv.data());
+            execve(argv[0], argv.data(), envp.data());
             _exit(127);
         }
         if (pid < 0) {
@@ -406,15 +425,17 @@ bool Build(const std::vector<Target>& targets) {
 std::string Blocker(const std::vector<Target>& targets) {
     const std::string missing = "The compiler folder is missing files. Extract the whole release again, then start the game.";
     std::error_code ec;
-    if (access((CompilerDir() / "xbe_recomp").c_str(), X_OK) != 0) return missing;
+    if (!fs::exists(CompilerDir() / "xbe_recomp", ec)) return missing;
+    if (!Runs(CompilerDir() / "xbe_recomp"))
+        return "Programs in the game's folder are not allowed to run. Move it to a drive that allows it, such as your home folder.";
     for (const Target& target : targets) {
         if (target.image.config.empty() || !fs::exists(Overrides(target.image), ec)) return missing;
         fs::create_directories(WorkDir(target.image), ec);
         if (ec) return "The game's folder cannot be written to. Move it somewhere you can write to, such as your home folder.";
     }
     if (Clang().empty())
-        return "Preparing the game needs the clang compiler, once. Install the packages clang and lld with your system's package "
-               "manager, then start the game again.";
+        return "The compiler that comes with the game (the folder compiler/llvm) is missing. Extract the whole release again, or "
+               "install the packages clang and lld with your system's package manager, then start the game again.";
     struct statvfs disk{};
     if (statvfs(CompilerDir().c_str(), &disk) == 0 && uint64_t(disk.f_bavail) * disk.f_frsize < kDiskNeeded)
         return "Preparing the game needs 1 GB of free space on the drive it is on.";

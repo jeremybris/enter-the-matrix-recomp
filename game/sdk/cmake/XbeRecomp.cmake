@@ -61,12 +61,12 @@ foreach(layout ${XBE_LAYOUTS})
     list(APPEND XBE_COPY_LAYOUTS COMMAND ${CMAKE_COMMAND} -E make_directory ${XBE_COMPILER_DIR}/xdk/${build}
          COMMAND ${CMAKE_COMMAND} -E copy_if_different ${layout} ${XBE_COMPILER_DIR}/xdk/${build})
 endforeach()
-# LOCAL (ETM): on Linux the player's own clang and lld build it, unless XBE_BUNDLE_CLANG names a folder whose clang and
-# ld.lld (and the libraries they need) go into the release
+# LOCAL (ETM): on Linux XBE_BUNDLE_CLANG names a folder made by scripts/bundle_clang.sh: a clang and ld.lld with the
+# libraries they need, for the release (SteamOS has no clang). Without it the player's own clang and lld build the code
 if(WIN32)
     set(XBE_COPY_TOOLS ${XBE_LLVM_BIN}/clang.exe ${XBE_LLVM_BIN}/lld-link.exe)
 elseif(XBE_BUNDLE_CLANG)
-    file(GLOB XBE_COPY_TOOLS ${XBE_BUNDLE_CLANG}/*)
+    set(XBE_COPY_BUNDLE COMMAND ${CMAKE_COMMAND} -E copy_directory ${XBE_BUNDLE_CLANG} ${XBE_COMPILER_DIR}/llvm)
 endif()
 add_custom_target(compiler_files ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory ${XBE_COMPILER_DIR}/config ${XBE_COMPILER_DIR}/include/cpu
@@ -76,7 +76,7 @@ add_custom_target(compiler_files ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${XBE_GAME_CONFIGS} ${XBE_COMPILER_DIR}/config
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${XBE_COMPILER_HEADERS} ${XBE_COMPILER_DIR}/include/cpu
     COMMAND ${CMAKE_COMMAND} -E copy_if_different ${XBE_FREESTANDING_HEADERS} ${XBE_COMPILER_DIR}/include/freestanding
-    ${XBE_COPY_LAYOUTS}
+    ${XBE_COPY_LAYOUTS} ${XBE_COPY_BUNDLE}
     VERBATIM)
 
 # x86 to C++ recompiler

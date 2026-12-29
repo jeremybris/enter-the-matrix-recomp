@@ -32,6 +32,8 @@ std::string RegString(HKEY key, const char* name) {
     return text;
 }
 
+}  // namespace
+
 std::string OsVersion() {
     HKEY key = nullptr;
     if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", 0, KEY_READ | KEY_WOW64_64KEY,
@@ -52,6 +54,8 @@ std::string OsVersion() {
         name += std::string(" on Wine ") + wine();
     return name;
 }
+
+namespace {
 
 std::string CpuName() {
     int r[4] = {};
